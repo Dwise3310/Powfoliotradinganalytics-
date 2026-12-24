@@ -15,7 +15,8 @@ export default async function DashboardPage({searchParams}:{searchParams:Promise
  const sources=Object.fromEntries((connections??[]).map((c,i)=>[c.id,c.label||`${c.exchange} API #${(connections??[]).length-i}`]));
  const {data:analyticsData,error:analyticsError}=await supabase.rpc("get_closed_trade_analytics",{p_connection_id:null});
  const analytics=analyticsData??{trades:[],daily:[],trade_count:0,wins:0,losses:0,net_pnl:0,margin_used:0};
- const {data:summaryRows}=await supabase.rpc("get_execution_summary");const summary=summaryRows?.[0];\n const {data:volumeDaily}=await supabase.rpc("get_trading_volume_series",{p_connection_id:null});
+ const {data:summaryRows}=await supabase.rpc("get_execution_summary");const summary=summaryRows?.[0];
+ const {data:volumeDaily}=await supabase.rpc("get_trading_volume_series",{p_connection_id:null});
  const {data:fundingRows}=await supabase.from("funding_payments").select("funding_amount").eq("user_id",user.id);
  const fundingTotal=(fundingRows??[]).reduce((s,x)=>s+Number(x.funding_amount??0),0);
  const {data:recent}=await supabase.from("executions").select("connection_id,symbol,side,price,quantity,fee,realized_pnl,executed_at,market_type").eq("user_id",user.id).order("executed_at",{ascending:false}).limit(12);
