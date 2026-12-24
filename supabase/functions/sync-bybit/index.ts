@@ -26,22 +26,42 @@ Deno.serve(async req=>{
  const result={executions:{linear:0,inverse:0,spot:0},orders:{linear:0,inverse:0,spot:0},positions:{linear:0,inverse:0},funding:{linear:0,inverse:0},closed_positions:{linear:0,inverse:0},pages:0,checks:{executions:"pending",orders:"pending",positions:"pending",funding:"pending",closed_positions:"pending"} as Record<string,string>};let imported=0;
  try{
   await admin.rpc("update_bybit_connection_status",{p_connection_id:c.id,p_user_id:user.id,p_status:"syncing",p_error_code:null});
+  // Execution history is available for two years; each API request is limited to seven days.
   for(const category of ["linear","inverse","spot"]){
-   let cursor=cursors[category]||"",categoryPages=0;
-   do{
-    const params=new URLSearchParams({category,limit:"100"});if(cursor)params.set("cursor",cursor);const q=params.toString(),p=await bybitGet(host,"/v5/execution/list",key,sec,q);
+   let from=Number(cursors["execution_"+category+"_from"]||Date.now()-730*24*60*60*1000),cursor=cursors["execution_"+category+"_cursor"]||"",windows=0;
+   while(from<Date.now()&&windows<10){
+    const end=Math.min(from+7*24*60*60*1000-1,Date.now()),params=new URLSearchParams({category,startTime:String(from),endTime:String(end),limit:"100"});if(cursor)params.set("cursor",cursor);
+    const p=await bybitGet(host,"/v5/execution/list",key,sec,params.toString());
     if(!p.res.ok||p.payload?.retCode!==0){const code=Number(p.payload?.retCode??0);throw new Error(category+" executions: "+reason(code)+" (Bybit "+code+")");}
     const rows=(p.payload.result?.list??[]) as Exec[];
     if(rows.length){const records=rows.map(x=>({user_id:user.id,connection_id:c.id,exchange:"bybit",market_type:category,exchange_record_id:String(x.execId),order_id:x.orderId??null,symbol:x.symbol,side:x.side??null,price:x.execPrice,quantity:x.execQty,fee:x.execFee??null,fee_currency:x.feeCurrency??null,realized_pnl:category==="linear"?(x.closedPnl??null):null,executed_at:new Date(Number(x.execTime)).toISOString(),raw_payload:x}));const {error}=await admin.from("executions").upsert(records,{onConflict:"connection_id,market_type,exchange_record_id",ignoreDuplicates:true});if(error)throw new Error("Saving executions failed: "+error.message);result.executions[category]+=records.length;imported+=records.length;}
-    cursor=p.payload.result?.nextPageCursor||"";cursors[category]=cursor;const {error:checkpointError}=await admin.from("exchange_connections").update({sync_cursor:JSON.stringify(cursors)}).eq("id",c.id).eq("user_id",user.id);if(checkpointError)throw new Error("Saving sync checkpoint failed.");categoryPages++;result.pages++;
-   }while(cursor&&categoryPages<5);
-   result.checks.executions="passed";
+    cursor=p.payload.result?.nextPageCursor||"";if(cursor)cursors["execution_"+category+"_cursor"]=cursor;else{from=end+1;cursors["execution_"+category+"_from"]=from;cursors["execution_"+category+"_cursor"]="";}
+    const {error:checkpointError}=await admin.from("exchange_connections").update({sync_cursor:JSON.stringify(cursors)}).eq("id",c.id).eq("user_id",user.id);if(checkpointError)throw new Error("Saving execution history checkpoint failed.");
+    if(cursor)break;windows++;
+   }
+   if(from>=Date.now()-1000){cursors["execution_"+category+"_from"]=Date.now()-7*24*60*60*1000;cursors["execution_"+category+"_cursor"]="";}
   }
+  result.checks.executions="passed";
   for(const category of ["linear","inverse","spot"]){
    const q=new URLSearchParams({category,openOnly:"0",limit:"50"}).toString(),p=await bybitGet(host,"/v5/order/realtime",key,sec,q);
    if(!p.res.ok||p.payload?.retCode!==0){const code=Number(p.payload?.retCode??0);throw new Error(category+" orders: "+reason(code)+" (Bybit "+code+")");}
    const rows=(p.payload.result?.list??[]) as Order[];
    if(rows.length){const records=rows.map(x=>({user_id:user.id,connection_id:c.id,exchange:"bybit",market_type:category,exchange_record_id:String(x.orderId),symbol:x.symbol,side:x.side??null,order_type:x.orderType??null,order_status:x.orderStatus??null,price:x.price??null,quantity:x.qty??null,filled_quantity:x.cumExecQty??null,average_price:x.avgPrice??null,created_at_exchange:x.createdTime?new Date(Number(x.createdTime)).toISOString():null,updated_at_exchange:x.updatedTime?new Date(Number(x.updatedTime)).toISOString():null,raw_payload:x}));const {error}=await admin.from("exchange_orders").upsert(records,{onConflict:"connection_id,market_type,exchange_record_id"});if(error)throw new Error("Saving orders failed: "+error.message);result.orders[category]=records.length;}
+  }
+  // Historical orders (up to Bybit's two-year window); open/recent orders are queried above.
+  for(const category of ["linear","inverse","spot"]){
+   let from=Number(cursors["order_"+category+"_from"]||Date.now()-730*24*60*60*1000),cursor=cursors["order_"+category+"_cursor"]||"",windows=0;
+   while(from<Date.now()&&windows<10){
+    const end=Math.min(from+7*24*60*60*1000-1,Date.now()),params=new URLSearchParams({category,startTime:String(from),endTime:String(end),limit:"50"});if(cursor)params.set("cursor",cursor);
+    const p=await bybitGet(host,"/v5/order/history",key,sec,params.toString());
+    if(!p.res.ok||p.payload?.retCode!==0){const code=Number(p.payload?.retCode??0);throw new Error(category+" order history: "+reason(code)+" (Bybit "+code+")");}
+    const rows=(p.payload.result?.list??[]) as Order[];
+    if(rows.length){const records=rows.map(x=>({user_id:user.id,connection_id:c.id,exchange:"bybit",market_type:category,exchange_record_id:String(x.orderId),symbol:x.symbol,side:x.side??null,order_type:x.orderType??null,order_status:x.orderStatus??null,price:x.price??null,quantity:x.qty??null,filled_quantity:x.cumExecQty??null,average_price:x.avgPrice??null,created_at_exchange:x.createdTime?new Date(Number(x.createdTime)).toISOString():null,updated_at_exchange:x.updatedTime?new Date(Number(x.updatedTime)).toISOString():null,raw_payload:x}));const {error}=await admin.from("exchange_orders").upsert(records,{onConflict:"connection_id,market_type,exchange_record_id"});if(error)throw new Error("Saving historical orders failed: "+error.message);result.orders[category]+=records.length;}
+    cursor=p.payload.result?.nextPageCursor||"";if(cursor)cursors["order_"+category+"_cursor"]=cursor;else{from=end+1;cursors["order_"+category+"_from"]=from;cursors["order_"+category+"_cursor"]="";}
+    const {error:checkpointError}=await admin.from("exchange_connections").update({sync_cursor:JSON.stringify(cursors)}).eq("id",c.id).eq("user_id",user.id);if(checkpointError)throw new Error("Saving order history checkpoint failed.");
+    if(cursor)break;windows++;
+   }
+   if(from>=Date.now()-1000){cursors["order_"+category+"_from"]=Date.now()-7*24*60*60*1000;cursors["order_"+category+"_cursor"]="";}
   }
   result.checks.orders="passed";
   for(const category of ["linear","inverse"]){
