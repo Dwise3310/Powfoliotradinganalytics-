@@ -23,7 +23,7 @@ Deno.serve(async req=>{
  const {data:ss,error:se}=await admin.rpc("read_bybit_connection_secret",{p_connection_id:c.id});const secret=ss?.[0];if(se||!secret?.api_key||!secret?.api_secret){console.error("sync_credential_lookup_failed",{code:se?.code??null,message:se?.message??null,found:!!secret});return json({error:"credential_unavailable",message:"The encrypted API credentials could not be retrieved. Reconnect this API key if the problem persists."},500);}
  const key=secret.api_key,sec=secret.api_secret,host=c.environment==="demo"?"https://api-demo.bybit.com":"https://api.bybit.com";
  let cursors:Record<string,string>={linear:"",inverse:"",spot:"",funding_linear:"",funding_inverse:""};try{const v=JSON.parse(c.sync_cursor||"{}");if(v&&typeof v==="object")cursors={...cursors,...v};}catch{cursors.linear=c.sync_cursor||"";}
- const result={executions:{linear:0,inverse:0,spot:0},orders:{linear:0,inverse:0,spot:0},positions:{linear:0,inverse:0},funding:{linear:0,inverse:0},pages:0,checks:{executions:"pending",orders:"pending",positions:"pending",funding:"pending"} as Record<string,string>};let imported=0;
+ const result={executions:{linear:0,inverse:0,spot:0},orders:{linear:0,inverse:0,spot:0},positions:{linear:0,inverse:0},funding:{linear:0,inverse:0},closed_positions:{linear:0,inverse:0},pages:0,checks:{executions:"pending",orders:"pending",positions:"pending",funding:"pending",closed_positions:"pending"} as Record<string,string>};let imported=0;
  try{
   await admin.rpc("update_bybit_connection_status",{p_connection_id:c.id,p_user_id:user.id,p_status:"syncing",p_error_code:null});
   for(const category of ["linear","inverse","spot"]){
@@ -69,7 +69,7 @@ Deno.serve(async req=>{
     const p=await bybitGet(host,"/v5/position/closed-pnl",key,sec,params.toString());
     if(!p.res.ok||p.payload?.retCode!==0){const code=Number(p.payload?.retCode??0);throw new Error(category+" closed positions: "+reason(code)+" (Bybit "+code+")");}
     const rows=(p.payload.result?.list??[]) as ClosedPnl[];
-    if(rows.length){const records=rows.map(x=>{const qty=Number(x.qty??0),entry=Number(x.avgEntryPrice??0),lev=Number(x.leverage??0),margin=lev>0?(category==="linear"?qty*entry/lev:qty/lev):null;return {user_id:user.id,connection_id:c.id,exchange:"bybit",market_type:category,exchange_record_id:String(x.orderId),symbol:x.symbol,side:x.side??null,qty:x.qty,avg_entry_price:x.avgEntryPrice??null,avg_exit_price:x.avgExitPrice??null,leverage:x.leverage??null,closed_pnl:x.closedPnl,open_fee:x.openFee??"0",close_fee:x.closeFee??"0",margin_used:margin,opened_at:x.createdTime?new Date(Number(x.createdTime)).toISOString():null,closed_at:new Date(Number(x.updatedTime)).toISOString(),raw_payload:x};});const {error}=await admin.from("closed_positions").upsert(records,{onConflict:"connection_id,market_type,exchange_record_id"});if(error)throw new Error("Saving closed positions failed: "+error.message);}
+    if(rows.length){const records=rows.map(x=>{const qty=Number(x.qty??0),entry=Number(x.avgEntryPrice??0),lev=Number(x.leverage??0),margin=lev>0?(category==="linear"?qty*entry/lev:qty/lev):null;return {user_id:user.id,connection_id:c.id,exchange:"bybit",market_type:category,exchange_record_id:String(x.orderId),symbol:x.symbol,side:x.side??null,qty:x.qty,avg_entry_price:x.avgEntryPrice??null,avg_exit_price:x.avgExitPrice??null,leverage:x.leverage??null,closed_pnl:x.closedPnl,open_fee:x.openFee??"0",close_fee:x.closeFee??"0",margin_used:margin,opened_at:x.createdTime?new Date(Number(x.createdTime)).toISOString():null,closed_at:new Date(Number(x.updatedTime)).toISOString(),raw_payload:x};});const {error}=await admin.from("closed_positions").upsert(records,{onConflict:"connection_id,market_type,exchange_record_id"});if(error)throw new Error("Saving closed positions failed: "+error.message);result.closed_positions[category]+=records.length;}
     cursor=p.payload.result?.nextPageCursor||"";
     if(cursor)cursors["closed_"+category+"_cursor"]=cursor;else{from=end+1;cursors["closed_"+category+"_from"]=from;cursors["closed_"+category+"_cursor"]="";}
     const {error:checkpointError}=await admin.from("exchange_connections").update({sync_cursor:JSON.stringify(cursors)}).eq("id",c.id).eq("user_id",user.id);if(checkpointError)throw new Error("Saving closed-position checkpoint failed.");
@@ -77,6 +77,7 @@ Deno.serve(async req=>{
    }
    if(from>=Date.now()-1000){cursors["closed_"+category+"_from"]=Date.now()-7*24*60*60*1000;cursors["closed_"+category+"_cursor"]="";}
   }
+  result.checks.closed_positions="passed";
   await admin.from("exchange_connections").update({sync_cursor:JSON.stringify(cursors)}).eq("id",c.id).eq("user_id",user.id);
   await admin.from("exchange_connections").update({last_synced_at:new Date().toISOString()}).eq("id",c.id).eq("user_id",user.id);
   await admin.rpc("update_bybit_connection_status",{p_connection_id:c.id,p_user_id:user.id,p_status:"active",p_error_code:null});
