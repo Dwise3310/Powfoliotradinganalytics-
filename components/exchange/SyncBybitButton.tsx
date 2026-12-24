@@ -2,7 +2,6 @@
 import {useState} from "react";
 import {useRouter} from "next/navigation";
 import {createClient} from "@/lib/supabase/client";
-async function readFunctionError(error:unknown,data:any){if(data?.message)return data.message;if(data?.error)return data.error;const context=(error as {context?:Response}|null)?.context;if(context instanceof Response){try{const body=await context.clone().json();return body?.message||body?.error||body?.msg||JSON.stringify(body);}catch{try{return await context.clone().text();}catch{}}}return error instanceof Error?error.message:"The request failed without a readable server response.";}
 type FunctionErrorPayload={message?:string;error?:string;msg?:string};
 async function readFunctionError(error:unknown,data:unknown){if(data&&typeof data==="object"){const payload=data as FunctionErrorPayload;if(payload.message)return payload.message;if(payload.error)return payload.error;}const context=(error as {context?:Response}|null)?.context;if(context instanceof Response){try{const body=await context.clone().json() as FunctionErrorPayload;return body?.message||body?.error||body?.msg||JSON.stringify(body);}catch{try{return await context.clone().text();}catch{}}}return error instanceof Error?error.message:"The request failed without a readable server response.";}
 export default function SyncBybitButton({connectionId}:{connectionId:string}){
