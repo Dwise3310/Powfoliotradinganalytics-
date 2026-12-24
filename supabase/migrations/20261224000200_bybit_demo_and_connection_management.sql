@@ -55,7 +55,7 @@ begin
  for update;
  if not found then return false; end if;
  if v_secret_id is not null then
-   perform vault.delete_secret(v_secret_id);
+   delete from vault.secrets where id=v_secret_id;
  end if;
  delete from public.exchange_connections
  where id=p_connection_id and user_id=p_user_id and exchange='bybit';
