@@ -53,17 +53,24 @@ Deno.serve(async req=>{
    result.positions[category]=active.length;
   }
   result.checks.positions="passed";
+  // Transaction-log API supports two years of history; use seven-day windows and persist cursors.
   for(const category of ["linear","inverse"]){
-   let cursor=cursors["funding_"+category]||"",pages=0;
-   do{const params=new URLSearchParams({accountType:"UNIFIED",category,type:"SETTLEMENT",limit:"50"});if(cursor)params.set("cursor",cursor);const p=await bybitGet(host,"/v5/account/transaction-log",key,sec,params.toString());if(!p.res.ok||p.payload?.retCode!==0){const code=Number(p.payload?.retCode??0);throw new Error(category+" funding: "+reason(code)+" (Bybit "+code+")");}
-    const rows=(p.payload.result?.list??[]) as Funding[];if(rows.length){const records=rows.map(x=>({user_id:user.id,connection_id:c.id,exchange:"bybit",market_type:category,exchange_record_id:String(x.id),symbol:x.symbol??null,side:x.side??null,currency:x.currency??null,funding_amount:x.funding??"0",trading_fee:x.fee??null,cash_flow:x.cashFlow??null,transaction_type:x.type??"SETTLEMENT",transaction_at:new Date(Number(x.transactionTime)).toISOString(),raw_payload:x}));const {error}=await admin.from("funding_payments").upsert(records,{onConflict:"connection_id,market_type,exchange_record_id"});if(error)throw new Error("Saving funding records failed: "+error.message);result.funding[category]+=records.length;}
-    cursor=p.payload.result?.nextPageCursor||"";cursors["funding_"+category]=cursor;const {error:checkpointError}=await admin.from("exchange_connections").update({sync_cursor:JSON.stringify(cursors)}).eq("id",c.id).eq("user_id",user.id);if(checkpointError)throw new Error("Saving funding checkpoint failed.");pages++;result.pages++;
-   }while(cursor&&pages<5);
+   let from=Number(cursors["funding_"+category+"_from"]||Date.now()-730*24*60*60*1000),cursor=cursors["funding_"+category+"_cursor"]||"",windows=0;
+   while(from<Date.now()&&windows<10){
+    const end=Math.min(from+7*24*60*60*1000-1,Date.now()),params=new URLSearchParams({accountType:"UNIFIED",category,type:"SETTLEMENT",startTime:String(from),endTime:String(end),limit:"50"});if(cursor)params.set("cursor",cursor);
+    const p=await bybitGet(host,"/v5/account/transaction-log",key,sec,params.toString());if(!p.res.ok||p.payload?.retCode!==0){const code=Number(p.payload?.retCode??0);throw new Error(category+" funding: "+reason(code)+" (Bybit "+code+")");}
+    const rows=(p.payload.result?.list??[]) as Funding[];
+    if(rows.length){const records=rows.map(x=>({user_id:user.id,connection_id:c.id,exchange:"bybit",market_type:category,exchange_record_id:String(x.id),symbol:x.symbol??null,side:x.side??null,currency:x.currency??null,funding_amount:x.funding??"0",trading_fee:x.fee??null,cash_flow:x.cashFlow??null,transaction_type:x.type??"SETTLEMENT",transaction_at:new Date(Number(x.transactionTime)).toISOString(),raw_payload:x}));const {error}=await admin.from("funding_payments").upsert(records,{onConflict:"connection_id,market_type,exchange_record_id"});if(error)throw new Error("Saving funding records failed: "+error.message);result.funding[category]+=records.length;}
+    cursor=p.payload.result?.nextPageCursor||"";if(cursor)cursors["funding_"+category+"_cursor"]=cursor;else{from=end+1;cursors["funding_"+category+"_from"]=from;cursors["funding_"+category+"_cursor"]="";}
+    const {error:checkpointError}=await admin.from("exchange_connections").update({sync_cursor:JSON.stringify(cursors)}).eq("id",c.id).eq("user_id",user.id);if(checkpointError)throw new Error("Saving funding checkpoint failed.");
+    if(cursor)break;windows++;
+   }
+   if(from>=Date.now()-1000){cursors["funding_"+category+"_from"]=Date.now()-7*24*60*60*1000;cursors["funding_"+category+"_cursor"]="";}
   }
   result.checks.funding="passed";
   // Bybit restricts each closed-P&L query to a seven-day window. Backfill ten windows per call.
   for(const category of ["linear","inverse"]){
-   let from=Number(cursors["closed_"+category+"_from"]||Date.now()-365*24*60*60*1000),cursor=cursors["closed_"+category+"_cursor"]||"",windows=0;
+   let from=Number(cursors["closed_"+category+"_from"]||Date.now()-730*24*60*60*1000),cursor=cursors["closed_"+category+"_cursor"]||"",windows=0;
    while(from<Date.now()&&windows<10){
     const end=Math.min(from+7*24*60*60*1000-1,Date.now()),params=new URLSearchParams({category,startTime:String(from),endTime:String(end),limit:"100"});if(cursor)params.set("cursor",cursor);
     const p=await bybitGet(host,"/v5/position/closed-pnl",key,sec,params.toString());
