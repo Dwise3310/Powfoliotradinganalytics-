@@ -1,6 +1,6 @@
 import AppNavigation from "@/components/AppNavigation";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, ArrowUpRight, ShieldCheck, Wallet } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ShieldCheck, Wallet } from "lucide-react";
 
 export const metadata = { title: "Choose an exchange" };
 
