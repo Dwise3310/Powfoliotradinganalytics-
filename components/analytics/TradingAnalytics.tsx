@@ -1,8 +1,7 @@
 "use client";
 import {useMemo,useState} from "react";
 type Trade={id:string;connection_id:string;symbol:string;side:string|null;market_type:string;qty:string;entry:string|null;exit:string|null;leverage:string|null;closed_pnl:string;fees:string;margin_used:string|null;roi_pct:number|null;closed_at:string;reporting_day:string};
-type Daily={reporting_day:string;net_pnl:string;closed_trades:string;wins:string;losses:string;margin_used:string};
-type Props={trades:Trade[];daily:Daily[];sources:Record<string,string>;fundingTotal:number;feeTotal:number};
+type Props={trades:Trade[];sources:Record<string,string>;fundingTotal:number;feeTotal:number};
 const n=(v:unknown)=>Number(v??0);
 const fmt=(v:number)=>v.toLocaleString("en-US",{maximumFractionDigits:2});
 const periodDays:Record<string,number>={"7D":7,"30D":30,"90D":90,"1Y":365,"ALL":99999};
@@ -11,7 +10,7 @@ function LineChart({values,label}:{values:{label:string;value:number}[];label:st
  const pts=values.map((x,i)=>({x:p+(values.length<2?0:i*(w-p*2)/(values.length-1)),y:h-p-(x.value-min)/range*(h-p*2)}));
  return <div className="mt-4"><p className="text-xs text-[rgb(var(--muted))]">{label}</p><div className="mt-2 overflow-x-auto"><svg viewBox={`0 0 ${w} ${h}`} className="h-52 min-w-[560px] w-full" role="img" aria-label={label}>{[0,1,2,3].map(i=><line key={i} x1={p} x2={w-p} y1={p+i*(h-p*2)/3} y2={p+i*(h-p*2)/3} stroke="currentColor" opacity=".12"/>)}{pts.length>1?<polyline fill="none" stroke="#c99a4f" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" points={pts.map(x=>x.x+","+x.y).join(" ")}/>:null}{pts.map((x,i)=><circle key={i} cx={x.x} cy={x.y} r="3" fill="#c99a4f"><title>{values[i].label}: {fmt(values[i].value)}</title></circle>)}</svg></div><div className="flex justify-between text-[10px] text-[rgb(var(--muted))]"><span>{values[0]?.label??"—"}</span><span>{values[Math.floor(values.length/2)]?.label??"—"}</span><span>{values[values.length-1]?.label??"—"}</span></div></div>;
 }
-export default function TradingAnalytics({trades,daily,sources,fundingTotal,feeTotal}:Props){
+export default function TradingAnalytics({trades,sources,fundingTotal,feeTotal}:Props){
  const [period,setPeriod]=useState("30D"),[source,setSource]=useState("all"),[metric,setMetric]=useState("pnl");
  const filtered=useMemo(()=>{const days=periodDays[period],cutoff=Date.now()-days*86400000;return trades.filter(t=>(source==="all"||t.connection_id===source)&&new Date(t.closed_at).getTime()>=cutoff);},[trades,period,source]);
  const grouped=useMemo(()=>{const map=new Map<string,{pnl:number,margin:number,volume:number,count:number,wins:number}>();for(const t of filtered){const d=t.reporting_day;const x=map.get(d)??{pnl:0,margin:0,volume:0,count:0,wins:0};x.pnl+=n(t.closed_pnl);x.margin+=n(t.margin_used);x.volume+=t.market_type==="inverse"?n(t.qty):n(t.qty)*n(t.entry);x.count++;if(n(t.closed_pnl)>0)x.wins++;map.set(d,x);}return [...map.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([day,x])=>({day,...x,roi:x.margin?x.pnl/x.margin*100:0}));},[filtered]);
