@@ -20,7 +20,7 @@ Deno.serve(async req=>{
   const result=await get(host,credentials.api_key,credentials.api_secret,category);
   if(!result.response.ok||result.payload?.retCode!==0)return json({error:"bybit_position_fetch_failed",message:category+" positions failed (Bybit "+String(result.payload?.retCode??result.response.status)+").",category},502);
   const active=(result.payload.result?.list??[]).filter((p:Record<string,unknown>)=>Number(p.size??0)!==0);
-  positions[category]=active;
+  positions[category]=active.map((p:Record<string,unknown>)=>({...p,category}));
   const records=active.map((p:Record<string,unknown>)=>({user_id:user.id,connection_id:connection.id,exchange:"bybit",market_type:category,symbol:String(p.symbol),position_idx:Number(p.positionIdx??0),side:p.side??null,size:p.size??"0",avg_price:p.avgPrice??null,mark_price:p.markPrice??null,leverage:p.leverage??null,unrealized_pnl:p.unrealisedPnl??null,position_value:p.positionValue??null,liquidation_price:p.liqPrice??null,take_profit:p.takeProfit??null,stop_loss:p.stopLoss??null,updated_at_exchange:p.updatedTime?new Date(Number(p.updatedTime)).toISOString():null,last_seen_at:now,raw_payload:p}));
   if(records.length){const {error:upsertError}=await admin.from("live_positions").upsert(records,{onConflict:"connection_id,market_type,symbol,position_idx"});if(upsertError)return json({error:"position_cache_failed",message:upsertError.message},500);}
   const {error:staleError}=await admin.from("live_positions").delete().eq("connection_id",connection.id).eq("user_id",user.id).eq("market_type",category).lt("last_seen_at",new Date(Date.now()-30000).toISOString());
