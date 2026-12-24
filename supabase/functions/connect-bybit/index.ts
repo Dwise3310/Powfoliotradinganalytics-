@@ -34,7 +34,7 @@ Deno.serve(async req=>{
  if(!probe.response.ok||probe.payload?.retCode!==0){const code=Number(probe.payload?.retCode??0);return json({error:"bybit_authentication_failed",stage:"read_access_test",exchangeCode:code,message:bybitReason(code),environment,endpoint:readEndpoint},422);}
  authenticated=true;
  const admin=createClient(url,service,{auth:{persistSession:false}});
- const {data:connectionId,error}=await admin.rpc("store_bybit_connection",{p_user_id:user.id,p_api_key:key,p_api_secret:secret,p_label:body.label?.trim()||"Bybit account",p_environment:environment,p_permissions_verified:permissionsVerified});
+ const {data:connectionId,error}=await admin.rpc("store_bybit_connection",{p_user_id:user.id,p_api_key:key,p_api_secret:secret,p_label:body.label?.trim()||null,p_environment:environment,p_permissions_verified:permissionsVerified});
  if(error||!connectionId)return json({error:"secure_storage_failed",stage:"secure_storage",message:"Bybit accepted the key, but secure storage failed. No connection was created."},500);
  return json({connected:true,connectionId,exchange:"bybit",environment,authenticated,permissionsVerified,permissionMode:environment==="live"?"bybit_query_api":"user_attested_demo",permissionGroups,readEndpoint,diagnostics:{host:environment==="demo"?"api-demo.bybit.com":"api.bybit.com",authentication:"passed",readAccess:"passed",permissionInspection:permissionsVerified?"passed":"not_available_for_demo"}});
 });
