@@ -14,7 +14,7 @@ Deno.serve(async req=>{
  if(!key||!secret||key.length>128||secret.length>128||!body.readOnlyConfirmed)return json({error:"invalid_credentials_or_permissions_confirmation"},400);
  const host=environment==="demo"?"https://api-demo.bybit.com":"https://api.bybit.com";
  const ts=Date.now().toString(),recv="5000",query="accountType=UNIFIED",signature=await sign(secret,ts+key+recv+query);
- let response:Response;try{response=await fetch(host+"/v5/account/wallet-balance?"+query,{headers:{"X-BAPI-API-KEY":key,"X-BAPI-TIMESTAMP":ts,"X-BAPI-RECV-WINDOW":recv,"X-BAPI-SIGN":signature,"X-BAPI-SIGN-TYPE":"2"},signal:AbortSignal.timeout(10000)})}catch{return json({error:"bybit_unreachable"},502)}
+ let response:Response;try{response=await fetch(host+"/v5/account/info?"+query,{headers:{"X-BAPI-API-KEY":key,"X-BAPI-TIMESTAMP":ts,"X-BAPI-RECV-WINDOW":recv,"X-BAPI-SIGN":signature,"X-BAPI-SIGN-TYPE":"2"},signal:AbortSignal.timeout(10000)})}catch{return json({error:"bybit_unreachable"},502)}
  const result=await response.json().catch(()=>null);if(!response.ok||result?.retCode!==0)return json({error:"bybit_verification_failed",exchangeCode:result?.retCode??null,environment},422);
  const admin=createClient(url,service,{auth:{persistSession:false}});const {data:connectionId,error}=await admin.rpc("store_bybit_connection",{p_user_id:user.id,p_api_key:key,p_api_secret:secret,p_label:body.label?.trim()||"Bybit account",p_environment:environment});
  if(error||!connectionId)return json({error:"secure_storage_failed"},500);
