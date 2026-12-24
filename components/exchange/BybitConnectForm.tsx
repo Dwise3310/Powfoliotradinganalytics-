@@ -8,6 +8,7 @@ export default function BybitConnectForm() {
  const [apiKey, setApiKey] = useState("");
  const [apiSecret, setApiSecret] = useState("");
  const [label, setLabel] = useState("Bybit account");
+ const [environment, setEnvironment] = useState<"live"|"demo">("live");
  const [confirmed, setConfirmed] = useState(false);
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState("");
@@ -21,7 +22,7 @@ export default function BybitConnectForm() {
   try {
    const supabase = createClient();
    const { data, error } = await supabase.functions.invoke("connect-bybit", {
-    body: { apiKey, apiSecret, label, readOnlyConfirmed: confirmed },
+    body: { apiKey, apiSecret, label, environment, readOnlyConfirmed: confirmed },
    });
    if (error || data?.error) throw new Error(data?.error || "Connection verification failed.");
 
@@ -55,6 +56,7 @@ export default function BybitConnectForm() {
  }
 
  return <form onSubmit={submit} className="mt-8 space-y-5 rounded-2xl border border-[rgb(var(--border))] bg-[rgb(var(--surface))] p-5 sm:p-6">
+  <div><label className="mb-2 block text-sm text-[rgb(var(--muted))]">Connection environment</label><select value={environment} onChange={e=>setEnvironment(e.target.value as "live"|"demo")} className="w-full rounded-lg border border-[rgb(var(--border))] bg-black/20 px-3.5 py-3 text-sm"><option value="live">Live account</option><option value="demo">Demo Trading account</option></select><p className="mt-1 text-xs text-[rgb(var(--muted))]">Choose the same environment where you generated this API key.</p></div>
   <div><label className="mb-2 block text-sm text-[rgb(var(--muted))]">Account label</label><input value={label} onChange={e => setLabel(e.target.value)} maxLength={60} className="w-full rounded-lg border border-[rgb(var(--border))] bg-black/20 px-3.5 py-3 text-sm"/></div>
   <div><label htmlFor="bybit-key" className="mb-2 block text-sm text-[rgb(var(--muted))]">Bybit API key</label><input id="bybit-key" value={apiKey} onChange={e => setApiKey(e.target.value)} autoComplete="off" required maxLength={128} className="w-full rounded-lg border border-[rgb(var(--border))] bg-black/20 px-3.5 py-3 text-sm"/></div>
   <div><label htmlFor="bybit-secret" className="mb-2 block text-sm text-[rgb(var(--muted))]">Bybit API secret</label><input id="bybit-secret" type="password" value={apiSecret} onChange={e => setApiSecret(e.target.value)} autoComplete="new-password" required maxLength={128} className="w-full rounded-lg border border-[rgb(var(--border))] bg-black/20 px-3.5 py-3 text-sm"/></div>
