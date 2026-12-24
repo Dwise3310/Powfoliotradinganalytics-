@@ -4,6 +4,7 @@ const cors={"Access-Control-Allow-Origin":"https://powfoliotradinganalytics.verc
 const json=(b:unknown,s=200)=>new Response(JSON.stringify(b),{status:s,headers:{...cors,"Content-Type":"application/json"}});
 const hex=(b:ArrayBuffer)=>[...new Uint8Array(b)].map(v=>v.toString(16).padStart(2,"0")).join("");
 async function sign(secret:string,value:string){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return hex(await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(value)));}
+type BybitExecution={execId:string;orderId?:string;symbol:string;side?:string;execPrice:string;execQty:string;execFee?:string;feeCurrency?:string;closedPnl?:string;execTime:string};
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});if(req.method!=="POST")return json({error:"method_not_allowed"},405);
  const url=Deno.env.get("SUPABASE_URL")!,anon=Deno.env.get("SUPABASE_ANON_KEY")!,service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -26,8 +27,8 @@ Deno.serve(async req=>{
     const params=new URLSearchParams({category,limit:"100"});if(cursor)params.set("cursor",cursor);const q=params.toString(),ts=Date.now().toString(),sig=await sign(sec,ts+key+recv+q);
     const res=await fetch(host+"/v5/execution/list?"+q,{headers:{"X-BAPI-API-KEY":key,"X-BAPI-TIMESTAMP":ts,"X-BAPI-RECV-WINDOW":recv,"X-BAPI-SIGN":sig,"X-BAPI-SIGN-TYPE":"2"},signal:AbortSignal.timeout(15000)});
     const p=await res.json();if(!res.ok||p.retCode!==0)throw new Error("bybit_"+category+"_sync_failed");
-    const rows=p.result?.list??[];
-    if(rows.length){const records=rows.map((x:any)=>({user_id:user.id,connection_id:c.id,exchange:"bybit",market_type:category,exchange_record_id:String(x.execId),order_id:x.orderId??null,symbol:x.symbol,side:x.side??null,price:x.execPrice,quantity:x.execQty,fee:x.execFee??null,fee_currency:x.feeCurrency??null,realized_pnl:category==="linear"?(x.closedPnl??null):null,executed_at:new Date(Number(x.execTime)).toISOString(),raw_payload:x}));const {error}=await admin.from("executions").upsert(records,{onConflict:"connection_id,market_type,exchange_record_id",ignoreDuplicates:true});if(error)throw new Error("database_write_failed");imported+=records.length;counts[category]+=records.length;}
+    const rows=(p.result?.list??[]) as BybitExecution[];
+    if(rows.length){const records=rows.map((x)=>({user_id:user.id,connection_id:c.id,exchange:"bybit",market_type:category,exchange_record_id:String(x.execId),order_id:x.orderId??null,symbol:x.symbol,side:x.side??null,price:x.execPrice,quantity:x.execQty,fee:x.execFee??null,fee_currency:x.feeCurrency??null,realized_pnl:category==="linear"?(x.closedPnl??null):null,executed_at:new Date(Number(x.execTime)).toISOString(),raw_payload:x}));const {error}=await admin.from("executions").upsert(records,{onConflict:"connection_id,market_type,exchange_record_id",ignoreDuplicates:true});if(error)throw new Error("database_write_failed");imported+=records.length;counts[category]+=records.length;}
     cursor=p.result?.nextPageCursor||"";cursors[category]=cursor;const {error:cursorError}=await admin.from("exchange_connections").update({sync_cursor:JSON.stringify(cursors)}).eq("id",c.id).eq("user_id",user.id);if(cursorError)throw new Error("checkpoint_failed");categoryPages++;pages++;
    }while(cursor&&categoryPages<10);
   }
