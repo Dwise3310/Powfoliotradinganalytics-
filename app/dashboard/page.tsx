@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {redirect} from "next/navigation";
-import {Activity,ArrowDownToLine,Link2,ShieldCheck,ClipboardList,AlertCircle} from "lucide-react";
+import {Activity,ArrowDownToLine,Link2,ShieldCheck,AlertCircle} from "lucide-react";
 import {createClient} from "@/lib/supabase/server";
 import SyncBybitButton from "@/components/exchange/SyncBybitButton";
 import DeleteBybitConnectionButton from "@/components/exchange/DeleteBybitConnectionButton";
@@ -20,7 +20,7 @@ export default async function DashboardPage({searchParams}:{searchParams:Promise
  const fundingTotal=(fundingRows??[]).reduce((s,x)=>s+Number(x.funding_amount??0),0);
  const {data:recent}=await supabase.from("executions").select("connection_id,symbol,side,price,quantity,fee,realized_pnl,executed_at,market_type").eq("user_id",user.id).order("executed_at",{ascending:false}).limit(12);
  const {data:orders}=await supabase.from("exchange_orders").select("market_type,symbol,side,order_type,order_status,price,quantity,filled_quantity,average_price,updated_at_exchange").eq("user_id",user.id).order("updated_at_exchange",{ascending:false}).limit(12);
- const totalTrades=Number(analytics.trade_count??0),wins=Number(analytics.wins??0),net=Number(analytics.net_pnl??0),margin=Number(analytics.margin_used??0),roi=margin?net/margin*100:null;
+ const totalTrades=Number(analytics.trade_count??0),net=Number(analytics.net_pnl??0),margin=Number(analytics.margin_used??0),roi=margin?net/margin*100:null;
  return <main className="min-h-screen"><AppNavigation/><section className="mx-auto max-w-7xl px-5 py-8 sm:px-8">
  <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs uppercase tracking-[.16em] text-[rgb(var(--muted))]">Private workspace</p><h1 className="mt-2 text-3xl font-semibold tracking-tight">Welcome{profile?.display_name?", "+profile.display_name:""}.</h1><p className="mt-2 text-sm text-[rgb(var(--muted))]">Closed-trade performance and live open-position monitoring.</p></div><Link href="/apis" className="rounded-lg border border-[rgb(var(--border))] px-4 py-2.5 text-xs hover:bg-white/5">Manage API keys</Link></div>
  {params.sync==="failed"?<div role="alert" className="mt-6 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200"><div className="flex items-center gap-2 font-semibold"><AlertCircle size={18}/>Initial sync incomplete</div><p className="mt-2">{params.reason??"One or more Bybit endpoints failed. Existing imported records remain available; run sync again to continue."}</p></div>:null}
