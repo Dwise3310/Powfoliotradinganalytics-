@@ -1,9 +1,15 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata = { title: "Connect Bybit" };
 
-export default function BybitConnectPage() {
+export default async function BybitConnectPage() {
+  const supabase = await createClient();
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error || !user) redirect("/signup?next=%2Fconnect%2Fbybit");
+
   return (
     <main className="min-h-screen">
       <header className="border-b border-[rgb(var(--border))]">
@@ -15,7 +21,7 @@ export default function BybitConnectPage() {
       <section className="mx-auto max-w-3xl px-5 py-14 sm:px-8 sm:py-20">
         <p className="text-xs uppercase tracking-[.16em] text-[#c99a4f]">CEX · BYBIT</p>
         <h1 className="mt-3 text-4xl font-semibold tracking-tight">Prepare your Bybit API key</h1>
-        <p className="mt-4 text-sm leading-7 text-[rgb(var(--muted))]">The first connector will import your Bybit trading records using a read-only API key. Before entering credentials, the server-side encrypted credential vault and connection verification need to be in place.</p>
+        <p className="mt-4 text-sm leading-7 text-[rgb(var(--muted))]">Your standalone journal account is ready. The first connector will import your Bybit trading records using a read-only API key. Before entering credentials, the server-side encrypted credential vault and connection verification need to be in place.</p>
         <div className="mt-8 rounded-2xl border border-[rgb(var(--border))] bg-[rgb(var(--surface))] p-5 sm:p-6">
           <div className="flex items-center gap-3"><ShieldCheck className="text-[#c99a4f]" size={20}/><h2 className="font-semibold">Required permissions</h2></div>
           <ul className="mt-4 space-y-2 text-sm leading-6 text-[rgb(var(--muted))]">
