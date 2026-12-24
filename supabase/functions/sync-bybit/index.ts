@@ -46,6 +46,7 @@ Deno.serve(async req=>{
   if(!positions.res.ok||positions.payload?.retCode!==0){const code=Number(positions.payload?.retCode??0);throw new Error("Linear positions: "+reason(code)+" (Bybit "+code+")");}
   const open=(positions.payload.result?.list??[]) as Position[];
   const active=open.filter(x=>Number(x.size??0)!==0);
+  const {error:clearPositionError}=await admin.from("position_snapshots").delete().eq("connection_id",c.id).eq("user_id",user.id).eq("market_type","linear");if(clearPositionError)throw new Error("Refreshing current positions failed.");
   if(active.length){const records=active.map(x=>({user_id:user.id,connection_id:c.id,exchange:"bybit",market_type:"linear",symbol:x.symbol,position_idx:Number(x.positionIdx??0),side:x.side??null,size:x.size??"0",avg_price:x.avgPrice??null,mark_price:x.markPrice??null,leverage:x.leverage??null,unrealized_pnl:x.unrealisedPnl??null,realized_pnl:x.curRealisedPnl??null,position_value:x.positionValue??null,updated_at_exchange:x.updatedTime?new Date(Number(x.updatedTime)).toISOString():null,raw_payload:x,captured_at:new Date().toISOString()}));const {error}=await admin.from("position_snapshots").upsert(records,{onConflict:"connection_id,market_type,symbol,position_idx"});if(error)throw new Error("Saving positions failed: "+error.message);}
   result.positions.linear=active.length;result.checks.positions="passed";
   await admin.from("exchange_connections").update({last_synced_at:new Date().toISOString()}).eq("id",c.id).eq("user_id",user.id);
