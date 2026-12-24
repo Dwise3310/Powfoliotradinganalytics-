@@ -1,3 +1,4 @@
+import AppNavigation from "@/components/AppNavigation";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, ArrowUpRight, ShieldCheck, Wallet } from "lucide-react";
 
