@@ -9,6 +9,7 @@ type Exec={execId:string;orderId?:string;symbol:string;side?:string;execPrice:st
 type Order={orderId:string;symbol:string;side?:string;orderType?:string;orderStatus?:string;price?:string;qty?:string;cumExecQty?:string;avgPrice?:string;createdTime?:string;updatedTime?:string};
 type Position={symbol:string;positionIdx?:number;side?:string;size?:string;avgPrice?:string;markPrice?:string;leverage?:string;unrealisedPnl?:string;curRealisedPnl?:string;positionValue?:string;updatedTime?:string};
 type Funding={id:string;symbol?:string;side?:string;currency?:string;funding?:string;fee?:string;cashFlow?:string;type?:string;transactionTime:string};
+type ClosedPnl={orderId:string;symbol:string;side?:string;qty:string;avgEntryPrice?:string;avgExitPrice?:string;leverage?:string;closedPnl:string;openFee?:string;closeFee?:string;createdTime?:string;updatedTime:string};
 function reason(code:number){const m:Record<number,string>={10003:"API key does not match Live/Demo environment.",10004:"Signature mismatch. Recheck API secret.",10005:"API key lacks permission for this endpoint.",10006:"Bybit rate limit. Retry later.",10010:"Request IP is not allowlisted.",10002:"Timestamp/receive-window error."};return m[code]??"Bybit rejected the request. Check API permissions and environment.";}
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});if(req.method!=="POST")return json({error:"method_not_allowed"},405);
@@ -60,6 +61,23 @@ Deno.serve(async req=>{
    }while(cursor&&pages<5);
   }
   result.checks.funding="passed";
+  // Bybit restricts each closed-P&L query to a seven-day window. Backfill ten windows per call.
+  for(const category of ["linear","inverse"]){
+   let from=Number(cursors["closed_"+category+"_from"]||Date.now()-365*24*60*60*1000),cursor=cursors["closed_"+category+"_cursor"]||"",windows=0;
+   while(from<Date.now()&&windows<10){
+    const end=Math.min(from+7*24*60*60*1000-1,Date.now()),params=new URLSearchParams({category,startTime:String(from),endTime:String(end),limit:"100"});if(cursor)params.set("cursor",cursor);
+    const p=await bybitGet(host,"/v5/position/closed-pnl",key,sec,params.toString());
+    if(!p.res.ok||p.payload?.retCode!==0){const code=Number(p.payload?.retCode??0);throw new Error(category+" closed positions: "+reason(code)+" (Bybit "+code+")");}
+    const rows=(p.payload.result?.list??[]) as ClosedPnl[];
+    if(rows.length){const records=rows.map(x=>{const qty=Number(x.qty??0),entry=Number(x.avgEntryPrice??0),lev=Number(x.leverage??0),margin=lev>0?(category==="linear"?qty*entry/lev:qty/lev):null;return {user_id:user.id,connection_id:c.id,exchange:"bybit",market_type:category,exchange_record_id:String(x.orderId),symbol:x.symbol,side:x.side??null,qty:x.qty,avg_entry_price:x.avgEntryPrice??null,avg_exit_price:x.avgExitPrice??null,leverage:x.leverage??null,closed_pnl:x.closedPnl,open_fee:x.openFee??"0",close_fee:x.closeFee??"0",margin_used:margin,opened_at:x.createdTime?new Date(Number(x.createdTime)).toISOString():null,closed_at:new Date(Number(x.updatedTime)).toISOString(),raw_payload:x};});const {error}=await admin.from("closed_positions").upsert(records,{onConflict:"connection_id,market_type,exchange_record_id"});if(error)throw new Error("Saving closed positions failed: "+error.message);}
+    cursor=p.payload.result?.nextPageCursor||"";
+    if(cursor)cursors["closed_"+category+"_cursor"]=cursor;else{from=end+1;cursors["closed_"+category+"_from"]=from;cursors["closed_"+category+"_cursor"]="";}
+    const {error:checkpointError}=await admin.from("exchange_connections").update({sync_cursor:JSON.stringify(cursors)}).eq("id",c.id).eq("user_id",user.id);if(checkpointError)throw new Error("Saving closed-position checkpoint failed.");
+    if(cursor)break;windows++;
+   }
+   if(from>=Date.now()-1000){cursors["closed_"+category+"_from"]=Date.now()-7*24*60*60*1000;cursors["closed_"+category+"_cursor"]="";}
+  }
+  await admin.from("exchange_connections").update({sync_cursor:JSON.stringify(cursors)}).eq("id",c.id).eq("user_id",user.id);
   await admin.from("exchange_connections").update({last_synced_at:new Date().toISOString()}).eq("id",c.id).eq("user_id",user.id);
   await admin.rpc("update_bybit_connection_status",{p_connection_id:c.id,p_user_id:user.id,p_status:"active",p_error_code:null});
   return json({success:true,environment:c.environment,host:c.environment==="demo"?"api-demo.bybit.com":"api.bybit.com",imported,counts:result,diagnostics:{authentication:"passed",executions:result.checks.executions,orders:result.checks.orders,positions:result.checks.positions},message:"Execution, order and current-position sync completed. Order history is limited to the exchange endpoint's returned window; positions are current snapshots."});
