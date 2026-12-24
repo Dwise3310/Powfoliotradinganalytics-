@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, ArrowRight, BarChart3, LockKeyhole, ShieldCheck, Waves } from "lucide-react";
+import { Activity, ArrowRight, BarChart3, ShieldCheck, Waves } from "lucide-react";
 const features = [
   { icon: Activity, title: "Your trading record", text: "Keep executions, positions and outcomes organized in one private journal." },
   { icon: BarChart3, title: "Performance, not guesswork", text: "Build toward clear P&L, win-rate and asset-performance analytics from exchange records." },
@@ -9,15 +9,15 @@ export default function HomePage() {
   return <main className="min-h-screen">
     <header className="mx-auto flex w-full max-w-7xl items-center justify-between px-5 py-6 sm:px-8">
       <Link href="/" className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl border border-[rgba(184,134,59,.35)] bg-[rgba(184,134,59,.12)] text-[#d4ae72]"><Waves size={20}/></span><span className="text-sm font-semibold tracking-tight">TRADING<span className="text-[#c99a4f]"> ANALYTICS</span></span></Link>
-      <nav className="flex items-center gap-3 text-sm"><Link href="/login" className="rounded-lg px-3 py-2 text-[rgb(var(--muted))] hover:text-white">Log in</Link><Link href="/signup" className="rounded-lg bg-[#b8863b] px-4 py-2.5 font-semibold text-[#14120f] hover:bg-[#c99a4f]">Get started</Link></nav>
+      <span className="text-xs text-[rgb(var(--muted))]">Exchange-connected trading journal</span>
     </header>
     <section className="mx-auto grid w-full max-w-7xl gap-14 px-5 pb-24 pt-14 sm:px-8 lg:grid-cols-[1.05fr_.95fr] lg:items-center lg:pt-24">
       <div>
         <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[rgba(184,134,59,.28)] bg-[rgba(184,134,59,.08)] px-3 py-1.5 text-xs text-[#d6b77f]"><span className="h-1.5 w-1.5 rounded-full bg-[#b8863b]"/> INDEPENDENT TRADING JOURNAL</div>
         <h1 className="max-w-3xl text-5xl font-semibold leading-[1.04] tracking-[-.055em] sm:text-6xl lg:text-7xl">Know your trading. <span className="text-[#c99a4f]">Beyond the screenshots.</span></h1>
-        <p className="mt-7 max-w-xl text-base leading-7 text-[rgb(var(--muted))] sm:text-lg">A focused home for your exchange history, positions and performance. Connect your data, keep your record, and understand what is actually working.</p>
-        <div className="mt-9 flex flex-wrap gap-3"><Link href="/signup" className="inline-flex items-center gap-2 rounded-lg bg-[#b8863b] px-5 py-3 text-sm font-semibold text-[#14120f] transition hover:bg-[#c99a4f]">Create your journal <ArrowRight size={16}/></Link><Link href="/login" className="rounded-lg border border-[rgb(var(--border))] px-5 py-3 text-sm text-white hover:bg-white/5">I already have an account</Link></div>
-        <div className="mt-10 flex flex-wrap gap-x-6 gap-y-2 text-xs text-[rgb(var(--muted))]"><span className="inline-flex items-center gap-2"><LockKeyhole size={14}/> Private by default</span><span className="inline-flex items-center gap-2"><ShieldCheck size={14}/> Read-only exchange access</span></div>
+        <p className="mt-7 max-w-xl text-base leading-7 text-[rgb(var(--muted))] sm:text-lg">Select your exchange, connect it securely, and let your trading history build a clearer picture of your performance.</p>
+        <div className="mt-9"><Link href="/connect" className="inline-flex items-center gap-2 rounded-lg bg-[#b8863b] px-5 py-3 text-sm font-semibold text-[#14120f] transition hover:bg-[#c99a4f]">Connect an exchange <ArrowRight size={16}/></Link></div>
+        <div className="mt-10 flex flex-wrap gap-x-6 gap-y-2 text-xs text-[rgb(var(--muted))]"><span className="inline-flex items-center gap-2"><ShieldCheck size={14}/> Read-only access</span><span className="inline-flex items-center gap-2">No trading or withdrawal permissions</span></div>
       </div>
       <div className="relative">
         <div className="absolute -inset-5 rounded-[2rem] bg-[rgba(184,134,59,.08)] blur-2xl"/>
