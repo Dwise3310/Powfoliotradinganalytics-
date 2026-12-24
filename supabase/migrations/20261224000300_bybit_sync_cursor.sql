@@ -1,0 +1,1 @@
+alter table public.exchange_connections add column if not exists sync_cursor text;

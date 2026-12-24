@@ -2,60 +2,21 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Activity, ArrowDownToLine, Link2, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-
+import SyncBybitButton from "@/components/exchange/SyncBybitButton";
 export const metadata = { title: "Dashboard" };
-
 export default async function DashboardPage() {
-  const supabase = await createClient();
-  const { data: { user }, error } = await supabase.auth.getUser();
-  if (error || !user) redirect("/login");
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("display_name")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  const { count: connections } = await supabase
-    .from("exchange_connections")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", user.id);
-
-  return (
-    <main className="min-h-screen">
-      <header className="border-b border-[rgb(var(--border))]">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8">
-          <Link href="/" className="text-sm font-semibold tracking-tight">TRADING <span className="text-[#c99a4f]">ANALYTICS</span></Link>
-          <form action="/auth/signout" method="post">
-            <button className="rounded-lg border border-[rgb(var(--border))] px-3 py-2 text-xs text-[rgb(var(--muted))] hover:text-white">Sign out</button>
-          </form>
-        </div>
-      </header>
-      <section className="mx-auto max-w-7xl px-5 py-10 sm:px-8">
-        <p className="text-xs uppercase tracking-[.16em] text-[rgb(var(--muted))]">Private workspace</p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight">Welcome{profile?.display_name ? `, ${profile.display_name}` : ""}.</h1>
-        <p className="mt-2 text-sm text-[rgb(var(--muted))]">Your journal is ready for its first exchange connection.</p>
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {[
-            { icon: Link2, label: "Connected exchanges", value: String(connections ?? 0) },
-            { icon: Activity, label: "Synchronized records", value: "—" },
-            { icon: ArrowDownToLine, label: "Last sync", value: "Not started" },
-            { icon: ShieldCheck, label: "Connection mode", value: "Read-only only" }
-          ].map(({ icon: Icon, label, value }) => (
-            <div key={label} className="rounded-xl border border-[rgb(var(--border))] bg-[rgb(var(--surface))] p-5">
-              <Icon className="text-[#c99a4f]" size={19}/>
-              <p className="mt-5 text-xs text-[rgb(var(--muted))]">{label}</p>
-              <p className="mt-1 text-xl font-semibold">{value}</p>
-            </div>
-          ))}
-        </div>
-        <div className="mt-6 rounded-xl border border-dashed border-[rgb(var(--border))] bg-[rgb(var(--surface))]/60 p-7">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[rgba(184,134,59,.12)] text-[#c99a4f]"><Link2 size={19}/></div>
-          <h2 className="mt-5 text-lg font-semibold">Connect your first exchange</h2>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-[rgb(var(--muted))]">Exchange linking is the next implementation milestone. This foundation does not yet request, store or use API keys.</p>
-          <span className="mt-5 inline-flex cursor-not-allowed rounded-lg border border-[rgb(var(--border))] px-4 py-2.5 text-sm text-[rgb(var(--muted))]">Exchange connector coming next</span>
-        </div>
-      </section>
-    </main>
-  );
+ const supabase=await createClient(); const {data:{user},error}=await supabase.auth.getUser(); if(error||!user) redirect("/login");
+ const {data:profile}=await supabase.from("profiles").select("display_name").eq("id",user.id).maybeSingle();
+ const {data:connections}=await supabase.from("exchange_connections").select("id,exchange,label,status,api_key_last_four,last_synced_at").eq("user_id",user.id).neq("status","disconnected").order("created_at",{ascending:false});
+ const {data:summaryRows}=await supabase.rpc("get_execution_summary"); const summary=summaryRows?.[0]; const executionCount=summary?.total_executions??0;
+ const {data:recent}=await supabase.from("executions").select("symbol,side,price,quantity,fee,realized_pnl,executed_at").eq("user_id",user.id).order("executed_at",{ascending:false}).limit(12);
+ return <main className="min-h-screen"><header className="border-b border-[rgb(var(--border))]"><div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8"><Link href="/" className="text-sm font-semibold tracking-tight">TRADING <span className="text-[#c99a4f]">ANALYTICS</span></Link><form action="/auth/signout" method="post"><button className="rounded-lg border border-[rgb(var(--border))] px-3 py-2 text-xs text-[rgb(var(--muted))] hover:text-white">Sign out</button></form></div></header>
+ <section className="mx-auto max-w-7xl px-5 py-10 sm:px-8"><p className="text-xs uppercase tracking-[.16em] text-[rgb(var(--muted))]">Private workspace</p><h1 className="mt-2 text-3xl font-semibold tracking-tight">Welcome{profile?.display_name?`, ${profile.display_name}`:""}.</h1><p className="mt-2 text-sm text-[rgb(var(--muted))]">Your exchange executions and journal activity.</p>
+ <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+ {[{icon:Link2,label:"Connected exchanges",value:String(connections?.length??0)},{icon:Activity,label:"Imported executions",value:String(executionCount)},{icon:ArrowDownToLine,label:"Realized P&L",value:String(summary?.realized_pnl??"0")},{icon:ShieldCheck,label:"Trading fees",value:String(summary?.total_fees??"0")},{icon:ArrowDownToLine,label:"Last sync",value:connections?.find(c=>c.last_synced_at)?.last_synced_at?new Date(connections.find(c=>c.last_synced_at)!.last_synced_at!).toLocaleString("en-NG",{timeZone:"Africa/Lagos"}):"Not started"},{icon:ShieldCheck,label:"API permissions",value:"User-attested read-only"}].map(({icon:Icon,label,value})=><div key={label} className="rounded-xl border border-[rgb(var(--border))] bg-[rgb(var(--surface))] p-5"><Icon className="text-[#c99a4f]" size={19}/><p className="mt-5 text-xs text-[rgb(var(--muted))]">{label}</p><p className="mt-1 text-xl font-semibold">{value}</p></div>)}
+ </div>
+ <div className="mt-8 flex items-center justify-between"><h2 className="text-lg font-semibold">Exchange connections</h2><Link href="/connect" className="rounded-lg border border-[rgb(var(--border))] px-3 py-2 text-xs hover:bg-white/5">Add exchange</Link></div>
+ {connections?.length?<div className="mt-4 grid gap-3 md:grid-cols-2">{connections.map(c=><div key={c.id} className="rounded-xl border border-[rgb(var(--border))] bg-[rgb(var(--surface))] p-5"><div className="flex items-center justify-between"><div><p className="font-medium">{c.label}</p><p className="mt-1 text-xs uppercase text-[rgb(var(--muted))]">{c.exchange} · key ••••{c.api_key_last_four??"----"}</p></div><span className="text-xs text-[rgb(var(--muted))]">{c.status}</span></div>{c.exchange==="bybit"?<SyncBybitButton connectionId={c.id}/>:null}</div>)}</div>:<div className="mt-4 rounded-xl border border-dashed border-[rgb(var(--border))] p-7"><h3 className="font-semibold">Connect your first exchange</h3><p className="mt-2 text-sm text-[rgb(var(--muted))]">Bybit is the first available connector. Credentials are verified before encrypted storage.</p><Link href="/connect/bybit" className="mt-5 inline-flex rounded-lg bg-[#b8863b] px-4 py-2.5 text-sm font-semibold text-[#14120f]">Connect Bybit</Link></div>}
+ <div className="mt-9"><h2 className="text-lg font-semibold">Recent executions</h2>{recent?.length?<div className="mt-3 overflow-x-auto rounded-xl border border-[rgb(var(--border))]"><table className="w-full min-w-[680px] text-left text-sm"><thead className="bg-[rgb(var(--surface))] text-xs text-[rgb(var(--muted))]"><tr>{["Time (WAT)","Market","Side","Price","Quantity","Fee","Realized P&L"].map(x=><th key={x} className="px-4 py-3 font-medium">{x}</th>)}</tr></thead><tbody>{recent.map((r,i)=><tr key={i} className="border-t border-[rgb(var(--border))]"><td className="px-4 py-3 text-xs text-[rgb(var(--muted))]">{new Date(r.executed_at).toLocaleString("en-NG",{timeZone:"Africa/Lagos"})}</td><td className="px-4 py-3 font-medium">{r.symbol}</td><td className="px-4 py-3">{r.side??"—"}</td><td className="px-4 py-3 tabular-nums">{r.price}</td><td className="px-4 py-3 tabular-nums">{r.quantity}</td><td className="px-4 py-3 tabular-nums">{r.fee??"—"} </td><td className="px-4 py-3 tabular-nums">{r.realized_pnl??"—"}</td></tr>)}</tbody></table></div>:<div className="mt-3 rounded-xl border border-dashed border-[rgb(var(--border))] p-6 text-sm text-[rgb(var(--muted))]">No executions imported yet. Connect Bybit and run your first sync.</div>}</div>
+ </section></main>;
 }
