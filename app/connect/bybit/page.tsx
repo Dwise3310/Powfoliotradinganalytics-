@@ -1,5 +1,4 @@
 import AppNavigation from "@/components/AppNavigation";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
