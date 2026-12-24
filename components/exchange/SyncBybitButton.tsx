@@ -1,9 +1,9 @@
 "use client";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
-export default function SyncBybitButton({connectionId}:{connectionId:string}) {
- const [busy,setBusy]=useState(false); const [message,setMessage]=useState(""); const [error,setError]=useState(""); const router=useRouter();
- async function sync(){setBusy(true);setMessage("");setError("");try{const supabase=createClient();const {data,error}=await supabase.functions.invoke("sync-bybit",{body:{connectionId}});if(error||data?.error)throw new Error(data?.error||"Sync failed");setMessage(`Imported ${data.imported} executions across ${data.pages} pages.${data.hasMore?" More history remains; run sync again.":""}`);router.refresh();}catch(e){setError(e instanceof Error?e.message:"Sync failed");}finally{setBusy(false);}}
- return <div className="mt-3"><button onClick={sync} disabled={busy} className="rounded-lg bg-[#b8863b] px-4 py-2 text-xs font-semibold text-[#14120f] disabled:opacity-50">{busy?"Syncing…":"Sync trading history"}</button>{message&&<p className="mt-2 text-xs text-emerald-300">{message}</p>}{error&&<p role="alert" className="mt-2 text-xs text-red-300">{error}</p>}</div>;
+import {useState} from "react";
+import {useRouter} from "next/navigation";
+import {createClient} from "@/lib/supabase/client";
+export default function SyncBybitButton({connectionId}:{connectionId:string}){
+ const [busy,setBusy]=useState(false);const [message,setMessage]=useState("");const [error,setError]=useState("");const [diagnostics,setDiagnostics]=useState<string[]>([]);const router=useRouter();
+ async function sync(){setBusy(true);setMessage("");setError("");setDiagnostics([]);try{const supabase=createClient();const {data,error}=await supabase.functions.invoke("sync-bybit",{body:{connectionId}});if(error||data?.error){const partial=data?.partialResults; if(partial)setDiagnostics([ "Executions: "+JSON.stringify(partial.executions),"Orders: "+JSON.stringify(partial.orders),"Positions: "+JSON.stringify(partial.positions)]);throw new Error(data?.message||data?.error||error?.message||"Sync failed.");}const counts=data.counts;setMessage("Environment: "+data.environment+". Executions: "+data.imported+". Orders: "+(counts.orders.linear+counts.orders.spot)+". Open positions: "+counts.positions.linear+".");setDiagnostics(["Authentication: passed","Execution endpoints: passed","Order endpoints: passed","Position endpoint: passed"]);router.refresh();}catch(e){setError(e instanceof Error?e.message:"Sync failed.");router.refresh();}finally{setBusy(false);}}
+ return <div className="mt-3"><button onClick={sync} disabled={busy} className="rounded-lg bg-[#b8863b] px-4 py-2 text-xs font-semibold text-[#14120f] disabled:opacity-50">{busy?"Syncing Bybit data…":"Sync executions, orders & positions"}</button>{message&&<p className="mt-2 text-xs text-emerald-300">{message}</p>}{error&&<p role="alert" className="mt-2 text-xs text-red-300">{error}</p>}{diagnostics.length>0&&<ul className="mt-2 space-y-1 text-xs text-[rgb(var(--muted))]">{diagnostics.map(x=><li key={x}>{x}</li>)}</ul>}</div>;
 }
