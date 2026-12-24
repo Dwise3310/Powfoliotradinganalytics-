@@ -1,7 +1,7 @@
 "use client";
 import {useState} from "react";
 import {useRouter} from "next/navigation";
-import {Activity,CheckCircle2,Clock3,Edit3,KeyRound,Save,ShieldCheck,Trash2,X} from "lucide-react";
+import {Activity,Clock3,Edit3,KeyRound,Save,ShieldCheck,Trash2,X} from "lucide-react";
 import {createClient} from "@/lib/supabase/client";
 type Connection={id:string;exchange:string;label:string;status:string;api_key_last_four:string|null;last_synced_at:string|null;environment:string;permissions_verified:boolean;created_at:string;last_error_code:string|null;number:number};
 export default function ApiConnectionCard({connection:c}:{connection:Connection}){
