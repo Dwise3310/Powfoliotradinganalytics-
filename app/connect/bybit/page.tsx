@@ -1,6 +1,6 @@
 import AppNavigation from "@/components/AppNavigation";
 import { redirect } from "next/navigation";
-import { ArrowLeft, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import BybitConnectForm from "@/components/exchange/BybitConnectForm";
 import DeleteBybitConnectionButton from "@/components/exchange/DeleteBybitConnectionButton";
