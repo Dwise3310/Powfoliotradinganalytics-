@@ -8,6 +8,7 @@ async function bybitGet(host:string,path:string,key:string,secret:string,query:s
 type Exec={execId:string;orderId?:string;symbol:string;side?:string;execPrice:string;execQty:string;execFee?:string;feeCurrency?:string;closedPnl?:string;execTime:string};
 type Order={orderId:string;symbol:string;side?:string;orderType?:string;orderStatus?:string;price?:string;qty?:string;cumExecQty?:string;avgPrice?:string;createdTime?:string;updatedTime?:string};
 type Position={symbol:string;positionIdx?:number;side?:string;size?:string;avgPrice?:string;markPrice?:string;leverage?:string;unrealisedPnl?:string;curRealisedPnl?:string;positionValue?:string;updatedTime?:string};
+type Funding={id:string;symbol?:string;side?:string;currency?:string;funding?:string;fee?:string;cashFlow?:string;type?:string;transactionTime:string};
 function reason(code:number){const m:Record<number,string>={10003:"API key does not match Live/Demo environment.",10004:"Signature mismatch. Recheck API secret.",10005:"API key lacks permission for this endpoint.",10006:"Bybit rate limit. Retry later.",10010:"Request IP is not allowlisted.",10002:"Timestamp/receive-window error."};return m[code]??"Bybit rejected the request. Check API permissions and environment.";}
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});if(req.method!=="POST")return json({error:"method_not_allowed"},405);
@@ -17,14 +18,14 @@ Deno.serve(async req=>{
  let body:{connectionId?:string};try{body=await req.json()}catch{return json({error:"invalid_request"},400)}if(!body.connectionId)return json({error:"missing_connection"},400);
  const admin=createClient(url,service,{auth:{persistSession:false}});
  const {data:c,error:ce}=await admin.from("exchange_connections").select("id,user_id,exchange,status,sync_cursor,environment").eq("id",body.connectionId).eq("user_id",user.id).single();
- if(ce||!c||c.exchange!=="bybit"||c.status==="disconnected")return json({error:"connection_not_found"},404);
- const {data:ss,error:se}=await admin.rpc("read_bybit_connection_secret",{p_connection_id:c.id});const secret=ss?.[0];if(se||!secret?.api_key||!secret?.api_secret)return json({error:"credential_unavailable"},500);
+ if(ce||!c||c.exchange!=="bybit"||c.status==="disconnected"){console.error("sync_connection_lookup_failed",{code:ce?.code??null,message:ce?.message??null,found:!!c,exchange:c?.exchange??null,status:c?.status??null});return json({error:"connection_lookup_failed",message:ce?.message??"The selected API connection could not be found for this account. Refresh the API keys page and try again.",databaseCode:ce?.code??null},404);}
+ const {data:ss,error:se}=await admin.rpc("read_bybit_connection_secret",{p_connection_id:c.id});const secret=ss?.[0];if(se||!secret?.api_key||!secret?.api_secret){console.error("sync_credential_lookup_failed",{code:se?.code??null,message:se?.message??null,found:!!secret});return json({error:"credential_unavailable",message:"The encrypted API credentials could not be retrieved. Reconnect this API key if the problem persists."},500);}
  const key=secret.api_key,sec=secret.api_secret,host=c.environment==="demo"?"https://api-demo.bybit.com":"https://api.bybit.com";
- let cursors:Record<string,string>={linear:"",spot:""};try{const v=JSON.parse(c.sync_cursor||"{}");if(v&&typeof v==="object")cursors={...cursors,...v};}catch{cursors.linear=c.sync_cursor||"";}
- const result={executions:{linear:0,spot:0},orders:{linear:0,spot:0},positions:{linear:0},pages:0,checks:{executions:"pending",orders:"pending",positions:"pending"} as Record<string,string>};let imported=0;
+ let cursors:Record<string,string>={linear:"",inverse:"",spot:"",funding_linear:"",funding_inverse:""};try{const v=JSON.parse(c.sync_cursor||"{}");if(v&&typeof v==="object")cursors={...cursors,...v};}catch{cursors.linear=c.sync_cursor||"";}
+ const result={executions:{linear:0,inverse:0,spot:0},orders:{linear:0,inverse:0,spot:0},positions:{linear:0,inverse:0},funding:{linear:0,inverse:0},pages:0,checks:{executions:"pending",orders:"pending",positions:"pending",funding:"pending"} as Record<string,string>};let imported=0;
  try{
   await admin.rpc("update_bybit_connection_status",{p_connection_id:c.id,p_user_id:user.id,p_status:"syncing",p_error_code:null});
-  for(const category of ["linear","spot"]){
+  for(const category of ["linear","inverse","spot"]){
    let cursor=cursors[category]||"",categoryPages=0;
    do{
     const params=new URLSearchParams({category,limit:"100"});if(cursor)params.set("cursor",cursor);const q=params.toString(),p=await bybitGet(host,"/v5/execution/list",key,sec,q);
@@ -35,20 +36,30 @@ Deno.serve(async req=>{
    }while(cursor&&categoryPages<5);
    result.checks.executions="passed";
   }
-  for(const category of ["linear","spot"]){
+  for(const category of ["linear","inverse","spot"]){
    const q=new URLSearchParams({category,openOnly:"0",limit:"50"}).toString(),p=await bybitGet(host,"/v5/order/realtime",key,sec,q);
    if(!p.res.ok||p.payload?.retCode!==0){const code=Number(p.payload?.retCode??0);throw new Error(category+" orders: "+reason(code)+" (Bybit "+code+")");}
    const rows=(p.payload.result?.list??[]) as Order[];
    if(rows.length){const records=rows.map(x=>({user_id:user.id,connection_id:c.id,exchange:"bybit",market_type:category,exchange_record_id:String(x.orderId),symbol:x.symbol,side:x.side??null,order_type:x.orderType??null,order_status:x.orderStatus??null,price:x.price??null,quantity:x.qty??null,filled_quantity:x.cumExecQty??null,average_price:x.avgPrice??null,created_at_exchange:x.createdTime?new Date(Number(x.createdTime)).toISOString():null,updated_at_exchange:x.updatedTime?new Date(Number(x.updatedTime)).toISOString():null,raw_payload:x}));const {error}=await admin.from("exchange_orders").upsert(records,{onConflict:"connection_id,market_type,exchange_record_id"});if(error)throw new Error("Saving orders failed: "+error.message);result.orders[category]=records.length;}
   }
   result.checks.orders="passed";
-  const pq=new URLSearchParams({category:"linear",settleCoin:"USDT",limit:"200"}).toString(),positions=await bybitGet(host,"/v5/position/list",key,sec,pq);
-  if(!positions.res.ok||positions.payload?.retCode!==0){const code=Number(positions.payload?.retCode??0);throw new Error("Linear positions: "+reason(code)+" (Bybit "+code+")");}
-  const open=(positions.payload.result?.list??[]) as Position[];
-  const active=open.filter(x=>Number(x.size??0)!==0);
-  const {error:clearPositionError}=await admin.from("position_snapshots").delete().eq("connection_id",c.id).eq("user_id",user.id).eq("market_type","linear");if(clearPositionError)throw new Error("Refreshing current positions failed.");
-  if(active.length){const records=active.map(x=>({user_id:user.id,connection_id:c.id,exchange:"bybit",market_type:"linear",symbol:x.symbol,position_idx:Number(x.positionIdx??0),side:x.side??null,size:x.size??"0",avg_price:x.avgPrice??null,mark_price:x.markPrice??null,leverage:x.leverage??null,unrealized_pnl:x.unrealisedPnl??null,realized_pnl:x.curRealisedPnl??null,position_value:x.positionValue??null,updated_at_exchange:x.updatedTime?new Date(Number(x.updatedTime)).toISOString():null,raw_payload:x,captured_at:new Date().toISOString()}));const {error}=await admin.from("position_snapshots").upsert(records,{onConflict:"connection_id,market_type,symbol,position_idx"});if(error)throw new Error("Saving positions failed: "+error.message);}
-  result.positions.linear=active.length;result.checks.positions="passed";
+  for(const category of ["linear","inverse"]){
+   const params=new URLSearchParams({category,limit:"200"});if(category==="linear")params.set("settleCoin","USDT");const positions=await bybitGet(host,"/v5/position/list",key,sec,params.toString());
+   if(!positions.res.ok||positions.payload?.retCode!==0){const code=Number(positions.payload?.retCode??0);throw new Error(category+" positions: "+reason(code)+" (Bybit "+code+")");}
+   const open=(positions.payload.result?.list??[]) as Position[],active=open.filter(x=>Number(x.size??0)!==0);
+   const {error:clearError}=await admin.from("position_snapshots").delete().eq("connection_id",c.id).eq("user_id",user.id).eq("market_type",category);if(clearError)throw new Error("Refreshing "+category+" positions failed: "+clearError.message);
+   if(active.length){const records=active.map(x=>({user_id:user.id,connection_id:c.id,exchange:"bybit",market_type:category,symbol:x.symbol,position_idx:Number(x.positionIdx??0),side:x.side??null,size:x.size??"0",avg_price:x.avgPrice??null,mark_price:x.markPrice??null,leverage:x.leverage??null,unrealized_pnl:x.unrealisedPnl??null,realized_pnl:x.curRealisedPnl??null,position_value:x.positionValue??null,updated_at_exchange:x.updatedTime?new Date(Number(x.updatedTime)).toISOString():null,raw_payload:x,captured_at:new Date().toISOString()}));const {error}=await admin.from("position_snapshots").upsert(records,{onConflict:"connection_id,market_type,symbol,position_idx"});if(error)throw new Error("Saving "+category+" positions failed: "+error.message);}
+   result.positions[category]=active.length;
+  }
+  result.checks.positions="passed";
+  for(const category of ["linear","inverse"]){
+   let cursor=cursors["funding_"+category]||"",pages=0;
+   do{const params=new URLSearchParams({accountType:"UNIFIED",category,type:"SETTLEMENT",limit:"50"});if(cursor)params.set("cursor",cursor);const p=await bybitGet(host,"/v5/account/transaction-log",key,sec,params.toString());if(!p.res.ok||p.payload?.retCode!==0){const code=Number(p.payload?.retCode??0);throw new Error(category+" funding: "+reason(code)+" (Bybit "+code+")");}
+    const rows=(p.payload.result?.list??[]) as Funding[];if(rows.length){const records=rows.map(x=>({user_id:user.id,connection_id:c.id,exchange:"bybit",market_type:category,exchange_record_id:String(x.id),symbol:x.symbol??null,side:x.side??null,currency:x.currency??null,funding_amount:x.funding??"0",trading_fee:x.fee??null,cash_flow:x.cashFlow??null,transaction_type:x.type??"SETTLEMENT",transaction_at:new Date(Number(x.transactionTime)).toISOString(),raw_payload:x}));const {error}=await admin.from("funding_payments").upsert(records,{onConflict:"connection_id,market_type,exchange_record_id"});if(error)throw new Error("Saving funding records failed: "+error.message);result.funding[category]+=records.length;}
+    cursor=p.payload.result?.nextPageCursor||"";cursors["funding_"+category]=cursor;const {error:checkpointError}=await admin.from("exchange_connections").update({sync_cursor:JSON.stringify(cursors)}).eq("id",c.id).eq("user_id",user.id);if(checkpointError)throw new Error("Saving funding checkpoint failed.");pages++;result.pages++;
+   }while(cursor&&pages<5);
+  }
+  result.checks.funding="passed";
   await admin.from("exchange_connections").update({last_synced_at:new Date().toISOString()}).eq("id",c.id).eq("user_id",user.id);
   await admin.rpc("update_bybit_connection_status",{p_connection_id:c.id,p_user_id:user.id,p_status:"active",p_error_code:null});
   return json({success:true,environment:c.environment,host:c.environment==="demo"?"api-demo.bybit.com":"api.bybit.com",imported,counts:result,diagnostics:{authentication:"passed",executions:result.checks.executions,orders:result.checks.orders,positions:result.checks.positions},message:"Execution, order and current-position sync completed. Order history is limited to the exchange endpoint's returned window; positions are current snapshots."});
