@@ -3,13 +3,15 @@ import {redirect} from "next/navigation";
 import {Activity,ArrowDownToLine,Link2,ShieldCheck,ClipboardList,CandlestickChart,AlertCircle,CheckCircle2} from "lucide-react";
 import {createClient} from "@/lib/supabase/server";
 import SyncBybitButton from "@/components/exchange/SyncBybitButton";
-import DeleteBybitConnectionButton from "@/components/exchange/DeleteBybitConnectionButton";\nimport AppNavigation from "@/components/AppNavigation";
+import DeleteBybitConnectionButton from "@/components/exchange/DeleteBybitConnectionButton";
+import AppNavigation from "@/components/AppNavigation";
 export const metadata={title:"Dashboard"};
 export default async function DashboardPage({searchParams}:{searchParams:Promise<{sync?:string;imported?:string;more?:string;orders?:string;positions?:string;reason?:string}>}){
  const params=await searchParams;const supabase=await createClient();const {data:{user},error}=await supabase.auth.getUser();if(error||!user)redirect("/login");
  const {data:profile}=await supabase.from("profiles").select("display_name").eq("id",user.id).maybeSingle();
  const {data:connections}=await supabase.from("exchange_connections").select("id,exchange,label,status,api_key_last_four,last_synced_at,environment,permissions_verified").eq("user_id",user.id).neq("status","disconnected").order("created_at",{ascending:false});
- const sourceNames=new Map((connections??[]).map((c,i)=>[c.id,c.label||`${c.exchange} ${i+1}`]));\n const {data:summaryRows}=await supabase.rpc("get_execution_summary");const summary=summaryRows?.[0];const {data:recent}=await supabase.from("executions").select("connection_id,symbol,side,price,quantity,fee,realized_pnl,executed_at,market_type").eq("user_id",user.id).order("executed_at",{ascending:false}).limit(12);
+ const sourceNames=new Map((connections??[]).map((c,i)=>[c.id,c.label||`${c.exchange} ${i+1}`]));
+ const {data:summaryRows}=await supabase.rpc("get_execution_summary");const summary=summaryRows?.[0];const {data:recent}=await supabase.from("executions").select("connection_id,symbol,side,price,quantity,fee,realized_pnl,executed_at,market_type").eq("user_id",user.id).order("executed_at",{ascending:false}).limit(12);
  const {data:orders}=await supabase.from("exchange_orders").select("market_type,symbol,side,order_type,order_status,price,quantity,filled_quantity,average_price,updated_at_exchange").eq("user_id",user.id).order("updated_at_exchange",{ascending:false}).limit(20);
  const {data:positions}=await supabase.from("position_snapshots").select("market_type,symbol,side,size,avg_price,mark_price,leverage,unrealized_pnl,position_value,captured_at").eq("user_id",user.id).order("captured_at",{ascending:false}).limit(20);
  return <main className="min-h-screen"><AppNavigation/>
