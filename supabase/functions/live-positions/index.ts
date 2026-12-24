@@ -4,7 +4,7 @@ const cors={"Access-Control-Allow-Origin":"https://powfoliotradinganalytics.verc
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json","Cache-Control":"no-store"}});
 const hex=(b:ArrayBuffer)=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
 async function sign(secret:string,value:string){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return hex(await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(value)));}
-async function get(host:string,key:string,secret:string,category:string){const query=new URLSearchParams({category,limit:"200"});if(category==="linear")query.set("settleCoin","USDT");const q=query.toString(),ts=Date.now().toString(),recv="5000",signature=await sign(secret,ts+key+recv+q);const response=await fetch(host+"/v5/position/list?"+q,{headers:{"X-BAPI-API-KEY":key,"X-BAPI-TIMESTAMP":ts,"X-BAPI-RECV-WINDOW":recv,"X-BAPI-SIGN":signature,"X-BAPI-SIGN-TYPE":"2"},signal:AbortSignal.timeout(10000)});const payload=await response.json().catch(()=>null);return {response,payload};}
+async function get(host:string,key:string,secret:string,category:string,settleCoin?:string){const query=new URLSearchParams({category,limit:"200"});if(settleCoin)query.set("settleCoin",settleCoin);const q=query.toString(),ts=Date.now().toString(),recv="5000",signature=await sign(secret,ts+key+recv+q);const response=await fetch(host+"/v5/position/list?"+q,{headers:{"X-BAPI-API-KEY":key,"X-BAPI-TIMESTAMP":ts,"X-BAPI-RECV-WINDOW":recv,"X-BAPI-SIGN":signature,"X-BAPI-SIGN-TYPE":"2"},signal:AbortSignal.timeout(10000)});const payload=await response.json().catch(()=>null);return {response,payload};}
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});if(req.method!=="POST")return json({error:"method_not_allowed"},405);
  const url=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");if(!url||!anon||!service)return json({error:"server_configuration_error"},500);
@@ -17,12 +17,16 @@ Deno.serve(async req=>{
  const {data:rows,error:secretError}=await admin.rpc("read_bybit_connection_secret",{p_connection_id:connection.id});const credentials=rows?.[0];if(secretError||!credentials?.api_key||!credentials?.api_secret)return json({error:"credential_unavailable"},500);
  const host=connection.environment==="demo"?"https://api-demo.bybit.com":"https://api.bybit.com",positions:Record<string,unknown[]>={linear:[],inverse:[]},now=new Date().toISOString();
  for(const category of ["linear","inverse"]){
-  const result=await get(host,credentials.api_key,credentials.api_secret,category);
-  if(!result.response.ok||result.payload?.retCode!==0)return json({error:"bybit_position_fetch_failed",message:category+" positions failed (Bybit "+String(result.payload?.retCode??result.response.status)+").",category},502);
-  const active=(result.payload.result?.list??[]).filter((p:Record<string,unknown>)=>Number(p.size??0)!==0);
-  positions[category]=active.map((p:Record<string,unknown>)=>({...p,category}));
-  const records=active.map((p:Record<string,unknown>)=>({user_id:user.id,connection_id:connection.id,exchange:"bybit",market_type:category,symbol:String(p.symbol),position_idx:Number(p.positionIdx??0),side:p.side??null,size:p.size??"0",avg_price:p.avgPrice??null,mark_price:p.markPrice??null,leverage:p.leverage??null,unrealized_pnl:p.unrealisedPnl??null,position_value:p.positionValue??null,liquidation_price:p.liqPrice??null,take_profit:p.takeProfit??null,stop_loss:p.stopLoss??null,updated_at_exchange:p.updatedTime?new Date(Number(p.updatedTime)).toISOString():null,last_seen_at:now,raw_payload:p}));
-  if(records.length){const {error:upsertError}=await admin.from("live_positions").upsert(records,{onConflict:"connection_id,market_type,symbol,position_idx"});if(upsertError)return json({error:"position_cache_failed",message:upsertError.message},500);}
+  const combined:Record<string,unknown>[]=[];
+  for(const settleCoin of (category==="linear"?["USDT","USDC"]:[undefined])){
+   const result=await get(host,credentials.api_key,credentials.api_secret,category,settleCoin);
+   if(!result.response.ok||result.payload?.retCode!==0)return json({error:"bybit_position_fetch_failed",message:category+" "+(settleCoin??"")+" positions failed (Bybit "+String(result.payload?.retCode??result.response.status)+").",category,settleCoin},502);
+   const active=((result.payload.result?.list??[]) as Record<string,unknown>[]).filter(p=>Number(p.size??0)!==0).map(p=>({...p,category,settleCoin}));
+   combined.push(...active);
+   const records=active.map(p=>({user_id:user.id,connection_id:connection.id,exchange:"bybit",market_type:category,symbol:String(p.symbol),position_idx:Number(p.positionIdx??0),side:p.side??null,size:p.size??"0",avg_price:p.avgPrice??null,mark_price:p.markPrice??null,leverage:p.leverage??null,unrealized_pnl:p.unrealisedPnl??null,position_value:p.positionValue??null,liquidation_price:p.liqPrice??null,take_profit:p.takeProfit??null,stop_loss:p.stopLoss??null,updated_at_exchange:p.updatedTime?new Date(Number(p.updatedTime)).toISOString():null,last_seen_at:now,raw_payload:p}));
+   if(records.length){const {error:upsertError}=await admin.from("live_positions").upsert(records,{onConflict:"connection_id,market_type,symbol,position_idx"});if(upsertError)return json({error:"position_cache_failed",message:upsertError.message},500);}
+  }
+  positions[category]=combined;
   const {error:staleError}=await admin.from("live_positions").delete().eq("connection_id",connection.id).eq("user_id",user.id).eq("market_type",category).lt("last_seen_at",new Date(Date.now()-30000).toISOString());
   if(staleError)return json({error:"position_cache_cleanup_failed",message:staleError.message},500);
  }
