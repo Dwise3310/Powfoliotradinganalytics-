@@ -2,9 +2,11 @@
 import {useMemo,useState} from "react";
 type Trade={id:string;connection_id:string;symbol:string;side:string|null;market_type:string;qty:string;entry:string|null;exit:string|null;leverage:string|null;closed_pnl:string;fees:string;margin_used:string|null;roi_pct:number|null;closed_at:string;reporting_day:string};
 type VolumeDaily={connection_id:string;reporting_day:string;volume:string;fills:string};
-type CurrencyTotal={currency:string;amount:string};\ntype Props={trades:Trade[];volumeDaily:VolumeDaily[];sources:Record<string,string>;fundingTotals:CurrencyTotal[];feeTotals:CurrencyTotal[]};
+type CurrencyTotal={currency:string;amount:string};
+type Props={trades:Trade[];volumeDaily:VolumeDaily[];sources:Record<string,string>;fundingTotals:CurrencyTotal[];feeTotals:CurrencyTotal[]};
 const n=(v:unknown)=>Number(v??0);
-const fmt=(v:number)=>v.toLocaleString("en-US",{maximumFractionDigits:2});\nconst fmtCurrencies=(items:CurrencyTotal[])=>items.length?items.map(x=>fmt(n(x.amount))+" "+x.currency).join(" · "):"0";
+const fmt=(v:number)=>v.toLocaleString("en-US",{maximumFractionDigits:2});
+const fmtCurrencies=(items:CurrencyTotal[])=>items.length?items.map(x=>fmt(n(x.amount))+" "+x.currency).join(" · "):"0";
 const periodDays:Record<string,number>={"7D":7,"30D":30,"90D":90,"1Y":365,"ALL":99999};
 function LineChart({values,label}:{values:{label:string;value:number}[];label:string}){
  const [index,setIndex]=useState(0);const active=values[Math.min(index,Math.max(0,values.length-1))];
