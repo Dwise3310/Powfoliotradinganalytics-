@@ -2,7 +2,7 @@
 import Link from "next/link";
 import {useState} from "react";
 import {usePathname} from "next/navigation";
-import {Activity,KeyRound,LayoutDashboard,Menu,Plus,Wallet,X} from "lucide-react";
+import {KeyRound,LayoutDashboard,Menu,Plus,Wallet,X} from "lucide-react";
 const links=[{href:"/dashboard",label:"Analytics",icon:LayoutDashboard},{href:"/apis",label:"API keys",icon:KeyRound},{href:"/connect",label:"Connect exchange",icon:Plus}];
 export default function AppNavigation({signedIn=true}:{signedIn?:boolean}){
  const [open,setOpen]=useState(false);const path=usePathname();
