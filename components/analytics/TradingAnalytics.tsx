@@ -1,11 +1,13 @@
 "use client";
 import {useMemo,useState} from "react";
 type Trade={id:string;connection_id:string;symbol:string;side:string|null;market_type:string;qty:string;entry:string|null;exit:string|null;leverage:string|null;closed_pnl:string;fees:string;margin_used:string|null;roi_pct:number|null;closed_at:string;reporting_day:string};
-type VolumeDaily={connection_id:string;reporting_day:string;volume:string;fills:string};\ntype Props={trades:Trade[];volumeDaily:VolumeDaily[];sources:Record<string,string>;fundingTotal:number;feeTotal:number};
+type VolumeDaily={connection_id:string;reporting_day:string;volume:string;fills:string};
+type Props={trades:Trade[];volumeDaily:VolumeDaily[];sources:Record<string,string>;fundingTotal:number;feeTotal:number};
 const n=(v:unknown)=>Number(v??0);
 const fmt=(v:number)=>v.toLocaleString("en-US",{maximumFractionDigits:2});
 const periodDays:Record<string,number>={"7D":7,"30D":30,"90D":90,"1Y":365,"ALL":99999};
 function LineChart({values,label}:{values:{label:string;value:number}[];label:string}){
+ const [index,setIndex]=useState(0);const active=values[Math.min(index,Math.max(0,values.length-1))];
  const w=720,h=210,p=24;const max=Math.max(1,...values.map(x=>Math.abs(x.value))),min=Math.min(0,...values.map(x=>x.value)),range=Math.max(1,max-min);
  const pts=values.map((x,i)=>({x:p+(values.length<2?0:i*(w-p*2)/(values.length-1)),y:h-p-(x.value-min)/range*(h-p*2)}));
  return <div className="mt-4"><p className="text-xs text-[rgb(var(--muted))]">{label}</p><div className="mt-2 overflow-x-auto"><svg viewBox={`0 0 ${w} ${h}`} className="h-52 min-w-[560px] w-full" role="img" aria-label={label}>{[0,1,2,3].map(i=><line key={i} x1={p} x2={w-p} y1={p+i*(h-p*2)/3} y2={p+i*(h-p*2)/3} stroke="currentColor" opacity=".12"/>)}{pts.length>1?<polyline fill="none" stroke="#c99a4f" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" points={pts.map(x=>x.x+","+x.y).join(" ")}/>:null}{pts.map((x,i)=><circle key={i} cx={x.x} cy={x.y} r="3" fill="#c99a4f"><title>{values[i].label}: {fmt(values[i].value)}</title></circle>)}</svg></div><div className="mt-2 flex items-center justify-between text-[10px] text-[rgb(var(--muted))]"><span>{values[0]?.label??"—"}</span><span>{values[Math.floor(values.length/2)]?.label??"—"}</span><span>{values[values.length-1]?.label??"—"}</span></div><div className="mt-3 flex items-center gap-3"><input aria-label="Scrub chart period" type="range" min={0} max={Math.max(0,values.length-1)} value={Math.min(index,Math.max(0,values.length-1))} onChange={e=>setIndex(Number(e.target.value))} className="w-full accent-[#c99a4f]" disabled={values.length<2}/><span className="min-w-[130px] text-right text-xs tabular-nums">{active?active.label+" · "+fmt(active.value):"No data"}</span></div></div>;
