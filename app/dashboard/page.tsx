@@ -19,13 +19,13 @@ export default async function DashboardPage({searchParams}:{searchParams:Promise
  const sourceLabel=selectedConnectionId?sources[selectedConnectionId]:"All connected APIs";
  const supportedCurrencies=["USDT","USD","NGN","EUR","GBP","CAD","AUD","JPY","CHF","INR","GHS","ZAR","KES","AED","BRL","CNY","SGD","NZD","XOF","XAF"];
  const currency=supportedCurrencies.includes((params.currency??"USDT").toUpperCase())?(params.currency??"USDT").toUpperCase():"USDT";
- let fxRate:number|null=currency==="USDT"?1:null,fxRateDate:string|null=null;
- if(currency!=="USDT"){
+ let fxRate:number|null=currency==="USDT"||currency==="USD"?1:null,fxRateDate:string|null=null;
+ if(currency!=="USDT"&&currency!=="USD"){
   try{const fxResponse=await fetch("https://api.frankfurter.dev/v2/rate/USD/"+currency,{next:{revalidate:3600}});if(fxResponse.ok){const fxData=await fxResponse.json();const rate=Number(fxData?.rate);if(Number.isFinite(rate)&&rate>0){fxRate=rate;fxRateDate=typeof fxData?.date==="string"?fxData.date:null;}}}catch{}
  }
  const displayCurrency=fxRate==null?"USDT":currency,displayRate=fxRate??1;
  const formatAmount=(value:number,digits=2)=>displayCurrency==="USDT"?value.toLocaleString("en-US",{maximumFractionDigits:digits})+" USDT":new Intl.NumberFormat("en-US",{style:"currency",currency:displayCurrency,currencyDisplay:"code",maximumFractionDigits:digits}).format(value*displayRate);
- const fxDescription=displayCurrency==="USDT"?"USDT quote · no FX conversion":`Frankfurter daily reference · rate date ${fxRateDate??"unavailable"} · 1 USDT treated as 1 USD`;
+ const fxDescription=displayCurrency==="USDT"?"USDT quote · no FX conversion":displayCurrency==="USD"?"USD base · no FX conversion":`Frankfurter daily reference · rate date ${fxRateDate??"unavailable"} · 1 USDT treated as 1 USD`;
  const {data:analyticsData,error:analyticsError}=await supabase.rpc("get_closed_trade_analytics",{p_connection_id:selectedConnectionId});
  const analytics=analyticsData??{trades:[],daily:[],trade_count:0,wins:0,losses:0,net_pnl:0,margin_used:0};
  const {data:financialTotals}=await supabase.rpc("get_fee_funding_totals",{p_connection_id:selectedConnectionId});
