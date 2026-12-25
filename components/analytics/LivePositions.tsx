@@ -47,6 +47,7 @@ export default function LivePositions({
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [lastTickAt, setLastTickAt] = useState<number | null>(null);
   const [displayNow, setDisplayNow] = useState(Date.now());
+  const refreshing = useRef(false);
   const latestPrices = useRef<Record<string, string>>({});
   const pricesDirty = useRef(false);
   const latestTickAt = useRef<number | null>(null);
@@ -62,28 +63,53 @@ export default function LivePositions({
     return () => window.clearInterval(timer);
   }, []);
   const refresh = useCallback(async () => {
-    const supabase = createClient();
-    const results = await Promise.all(
-      connections.map(async (c) => {
-        const { data, error } = await supabase.functions.invoke(
-          "live-positions",
-          { body: { connectionId: c.id } },
-        );
-        return {
-          connectionId: c.id,
-          label: c.label,
-          environment: c.environment,
-          positions: (data?.positions ?? []) as Position[],
-          updatedAt: data?.updatedAt ?? new Date().toISOString(),
-          error:
-            error?.message ??
-            data?.message ??
-            (data?.error ? String(data.error) : undefined),
-        };
-      }),
-    );
-    setItems(results);
-    setBusy(false);
+    if (refreshing.current) return;
+    refreshing.current = true;
+    try {
+      const supabase = createClient();
+      const results = await Promise.all(
+        connections.map(async (c) => {
+          try {
+            const { data, error } = await supabase.functions.invoke(
+              "live-positions",
+              { body: { connectionId: c.id } },
+            );
+            return {
+              connectionId: c.id,
+              label: c.label,
+              environment: c.environment,
+              positions: (data?.positions ?? []) as Position[],
+              updatedAt: data?.updatedAt ?? new Date().toISOString(),
+              error:
+                error?.message ??
+                data?.message ??
+                (data?.error ? String(data.error) : undefined),
+            };
+          } catch (cause) {
+            return {
+              connectionId: c.id,
+              label: c.label,
+              environment: c.environment,
+              positions: [] as Position[],
+              updatedAt: new Date().toISOString(),
+              error: cause instanceof Error ? cause.message : "Live position request failed.",
+            };
+          }
+        }),
+      );
+      setItems((previous) =>
+        results.map((next) => {
+          const lastGood = previous.find((item) => item.connectionId === next.connectionId);
+          // A transient Edge Function/network error must never erase the last good positions.
+          return next.error && lastGood
+            ? { ...lastGood, error: next.error }
+            : next;
+        }),
+      );
+    } finally {
+      refreshing.current = false;
+      setBusy(false);
+    }
   }, [connections]);
   useEffect(() => {
     let active = true;
