@@ -46,12 +46,14 @@ export default function LivePositions({
   const [items, setItems] = useState<Snapshot[]>([]);
   const [busy, setBusy] = useState(true);
   const [prices, setPrices] = useState<Record<string, string>>({});
+  const [lastPrices, setLastPrices] = useState<Record<string, string>>({});
   const [lastTickAt, setLastTickAt] = useState<number | null>(null);
   const [feedStatus, setFeedStatus] = useState("connecting");
   const [feedDetail, setFeedDetail] = useState("Waiting for Bybit public market feed.");
   const [displayNow, setDisplayNow] = useState(Date.now());
   const refreshing = useRef(false);
   const latestPrices = useRef<Record<string, string>>({});
+  const latestLastPrices = useRef<Record<string, string>>({});
   const pricesDirty = useRef(false);
   const latestTickAt = useRef<number | null>(null);
   useEffect(() => {
@@ -59,10 +61,11 @@ export default function LivePositions({
       setDisplayNow(Date.now());
       if (pricesDirty.current) {
         setPrices({ ...latestPrices.current });
+        setLastPrices({ ...latestLastPrices.current });
         pricesDirty.current = false;
       }
       setLastTickAt(latestTickAt.current);
-    }, 1000);
+    }, 250);
     return () => window.clearInterval(timer);
   }, []);
   const refresh = useCallback(async () => {
@@ -214,9 +217,19 @@ export default function LivePositions({
             }
             for (const row of rows) {
               const symbol = String(row?.symbol ?? msg.topic.slice(8));
+              const priceKey = environment + ":" + market + ":" + symbol;
+              const last = row?.lastPrice;
               const mark = row?.markPrice;
+              let changed = false;
+              if (last != null && Number.isFinite(Number(last))) {
+                latestLastPrices.current[priceKey] = String(last);
+                changed = true;
+              }
               if (mark != null && Number.isFinite(Number(mark))) {
-                latestPrices.current[environment + ":" + market + ":" + symbol] = String(mark);
+                latestPrices.current[priceKey] = String(mark);
+                changed = true;
+              }
+              if (changed) {
                 pricesDirty.current = true;
                 latestTickAt.current = Date.now();
               }
@@ -354,9 +367,15 @@ export default function LivePositions({
                     <p className="mt-1">{Number(p.size).toLocaleString("en-US",{maximumFractionDigits:4})}</p>
                   </div>
                   <div>
-                    <p className="text-[rgb(var(--muted))]">Entry / Mark</p>
+                    <p className="text-[rgb(var(--muted))]">Entry / Last / Mark</p>
                     <p className="mt-1">
                       {money(p.avg_price, currency, fxRate, 6)} /{" "}
+                      {money(
+                        lastPrices[
+                          x.environment + ":" + p.market_type + ":" + p.symbol
+                        ] ?? p.mark_price,
+                        currency, fxRate, 6
+                      )} /{" "}
                       {money(
                         prices[
                           x.environment + ":" + p.market_type + ":" + p.symbol
