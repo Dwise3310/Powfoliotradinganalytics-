@@ -26,18 +26,30 @@ type Snapshot = {
   updatedAt: string;
   error?: string;
 };
-const money = (v: string | number | null | undefined) =>
-  v == null
-    ? "—"
-    : Number(v).toLocaleString("en-US", { maximumFractionDigits: 4 });
+const money = (v: string | number | null | undefined, currency: string, fxRate: number | null, digits = 2) => {
+  if (v == null) return "—";
+  const amount = Number(v);
+  if (!Number.isFinite(amount)) return "—";
+  if (fxRate == null) return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: digits }).format(amount);
+  return new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: digits }).format(amount * fxRate);
+};
 export default function LivePositions({
   connections,
+  currency,
+  fxRate,
 }: {
   connections: Connection[];
+  currency: string;
+  fxRate: number | null;
 }) {
   const [items, setItems] = useState<Snapshot[]>([]);
   const [busy, setBusy] = useState(true);
   const [prices, setPrices] = useState<Record<string, string>>({});
+  const [, setDisplayBeat] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setDisplayBeat(value => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
   const refresh = useCallback(async () => {
     const supabase = createClient();
     const results = await Promise.all(
@@ -183,9 +195,7 @@ export default function LivePositions({
         <div>
           <h2 className="text-lg font-semibold">Live open positions</h2>
           <p className="mt-1 text-xs text-[rgb(var(--muted))]">
-            Position size and entry refresh every 5 seconds; mark prices stream
-            live from Bybit. Open P&L updates independently of closed-trade
-            statistics.
+            Position snapshots refresh every 5 seconds. Mark prices stream directly from Bybit and displayed prices / unrealized P&L refresh every second without additional exchange API requests.
           </p>
           <p className="mt-1 text-[11px] text-[rgb(var(--muted))]">
             Source:{" "}
@@ -196,12 +206,12 @@ export default function LivePositions({
         </div>
         <div className="text-right">
           <p className="text-xs text-[rgb(var(--muted))]">
-            Combined unrealized P&L (USD equivalent)
+            Combined unrealized P&L ({currency})
           </p>
           <p
             className={`text-xl font-semibold ${total >= 0 ? "text-emerald-300" : "text-rose-300"}`}
           >
-            {money(total)}
+            {money(total, currency, fxRate)}
           </p>
         </div>
       </div>
@@ -245,12 +255,12 @@ export default function LivePositions({
                   </div>
                   <div className="text-right">
                     <p className="text-xs text-[rgb(var(--muted))]">
-                      Unrealized P&L (USD eq.)
+                      Unrealized P&L ({currency})
                     </p>
                     <p
                       className={`font-semibold ${livePnl(p, x.environment) >= 0 ? "text-emerald-300" : "text-rose-300"}`}
                     >
-                      {money(livePnl(p, x.environment))}
+                      {money(livePnl(p, x.environment), currency, fxRate)}
                     </p>
                   </div>
                 </div>
@@ -262,11 +272,12 @@ export default function LivePositions({
                   <div>
                     <p className="text-[rgb(var(--muted))]">Entry / Mark</p>
                     <p className="mt-1">
-                      {money(p.avg_price)} /{" "}
+                      {money(p.avg_price, currency, fxRate, 6)} /{" "}
                       {money(
                         prices[
                           x.environment + ":" + p.market_type + ":" + p.symbol
                         ] ?? p.mark_price,
+                        currency, fxRate, 6
                       )}
                     </p>
                   </div>
