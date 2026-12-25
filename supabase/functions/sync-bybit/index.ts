@@ -59,8 +59,8 @@ Deno.serve(async req=>{
   }
   result.checks.executions="passed";
   for(const category of ["linear","inverse","spot"]){
-   const q=new URLSearchParams({category,openOnly:"0",limit:"50"}).toString(),p=await bybitGet(host,"/v5/order/realtime",key,sec,q);
-   if(!p.res.ok||p.payload?.retCode!==0){const code=Number(p.payload?.retCode??0);throw new Error(category+" orders: "+reason(code)+" (Bybit "+code+")");}
+   const orderParams=new URLSearchParams({category,openOnly:"0",limit:"50"});if(category==="linear")orderParams.set("settleCoin","USDT");const q=orderParams.toString(),p=await bybitGet(host,"/v5/order/realtime",key,sec,q);
+   if(!p.res.ok||p.payload?.retCode!==0){const code=Number(p.payload?.retCode??0);console.error("bybit_order_realtime_failed",{category,code,retMsg:p.payload?.retMsg??null,params:q,environment:c.environment});throw new Error(category+" orders: "+reason(code)+" (Bybit "+code+" — "+String(p.payload?.retMsg??"no detail")+")");}
    const rows=(p.payload.result?.list??[]) as Order[];
    if(rows.length){const records=rows.map(x=>({user_id:user.id,connection_id:c.id,exchange:"bybit",market_type:category,exchange_record_id:String(x.orderId),symbol:x.symbol,side:x.side??null,order_type:x.orderType??null,order_status:x.orderStatus??null,price:x.price??null,quantity:x.qty??null,filled_quantity:x.cumExecQty??null,average_price:x.avgPrice??null,created_at_exchange:x.createdTime?new Date(Number(x.createdTime)).toISOString():null,updated_at_exchange:x.updatedTime?new Date(Number(x.updatedTime)).toISOString():null,raw_payload:x}));const {error}=await admin.from("exchange_orders").upsert(records,{onConflict:"connection_id,market_type,exchange_record_id"});if(error)throw new Error("Saving orders failed: "+error.message);result.orders[category]=records.length;}
   }
