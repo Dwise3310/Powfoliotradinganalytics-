@@ -33,7 +33,7 @@ AS $function$
 $function$;
 
 DROP FUNCTION IF EXISTS public.get_fee_funding_totals();
-CREATE FUNCTION public.get_fee_funding_totals(p_connection_id uuid DEFAULT NULL::uuid)
+CREATE OR REPLACE FUNCTION public.get_fee_funding_totals(p_connection_id uuid DEFAULT NULL::uuid)
 RETURNS jsonb LANGUAGE sql STABLE SET search_path TO ''
 AS $function$
   WITH fees AS (
