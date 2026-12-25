@@ -21,9 +21,9 @@ Deno.serve(async req=>{
  if(cronHeader){const verified=await admin.rpc("verify_bybit_sync_cron_secret",{p_secret:cronHeader});cronAuthorized=verified.data===true;if(!cronAuthorized)return json({error:"unauthorized"},401);}
  const auth=req.headers.get("Authorization");
  let user:{id:string}|null=null;
- if(!cronAuthorized){if(!auth)return json({error:"unauthorized"},401);const userClient=createClient(url,anon,{global:{headers:{Authorization:auth}},auth:{persistSession:false}});const authResult=await userClient.auth.getUser();user=authResult.data.user?{id:authResult.data.ownerId}:null;if(!user)return json({error:"unauthorized"},401);}
+ if(!cronAuthorized){if(!auth)return json({error:"unauthorized"},401);const userClient=createClient(url,anon,{global:{headers:{Authorization:auth}},auth:{persistSession:false}});const authResult=await userClient.auth.getUser();user=authResult.data.user?{id:authResult.data.user.id}:null;if(!user)return json({error:"unauthorized"},401);}
  let connectionQuery=admin.from("exchange_connections").select("id,user_id,exchange,status,sync_cursor,environment").eq("id",body.connectionId);
- if(user)connectionQuery=connectionQuery.eq("user_id",ownerId);
+ if(user)connectionQuery=connectionQuery.eq("user_id",user.id);
  const {data:c,error:ce}=await connectionQuery.single();
  const ownerId=user?.id??c?.user_id;
  if(ce||!c||c.exchange!=="bybit"||c.status==="disconnected"){console.error("sync_connection_lookup_failed",{code:ce?.code??null,message:ce?.message??null,found:!!c,exchange:c?.exchange??null,status:c?.status??null});return json({error:"connection_lookup_failed",message:ce?.message??"The selected API connection could not be found for this account. Refresh the API keys page and try again.",databaseCode:ce?.code??null},404);}
