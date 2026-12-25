@@ -150,6 +150,8 @@ Deno.serve(async req=>{
   const historyStart=Date.now()-historyWindowDays*24*60*60*1000;
   const historyProgress=historyBackfillComplete?100:Math.min(100,Math.round(historyKeys.reduce((sum,k)=>sum+Math.max(0,Math.min(1,(Number(cursors[k]||historyStart)-historyStart)/(Date.now()-historyStart))),0)/historyKeys.length*100));
   const historyBackfillStatus=historyBackfillComplete?historyLabel+" caught up":historyLabel+" import in progress";
+  const {error:historyStateError}=await admin.from("exchange_connections").update({history_backfill_complete:historyBackfillComplete}).eq("id",c.id).eq("user_id",ownerId);
+  if(historyStateError)throw new Error("Saving historical sync completion state failed: "+historyStateError.message);
   return json({success:true,incrementalOnly:!!body.incrementalOnly,historyBackfillComplete,historyBackfillStatus,historyProgress,historyWindowDays,environment:c.environment,host:c.environment==="demo"?"api-demo.bybit.com":"api.bybit.com",imported,counts:result,diagnostics:{authentication:cronAuthorized?"scheduled-secret-verified":"passed",executions:result.checks.executions,orders:result.checks.orders,positions:result.checks.positions,funding:result.checks.funding,closed_positions:result.checks.closed_positions},message:"Recent execution, order, funding and position data reconciled. Live prices are streamed separately and are not written per tick."});
  }catch(e){const message=e instanceof Error?e.message:"Sync failed.";await admin.rpc("update_bybit_connection_status",{p_connection_id:c.id,p_user_id:ownerId,p_status:"error",p_error_code:"sync_failed"});return json({error:"sync_failed",message,partialResults:result,diagnostics:{host:c.environment==="demo"?"api-demo.bybit.com":"api.bybit.com",...result.checks}},502);}
 });
