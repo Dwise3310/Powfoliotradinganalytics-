@@ -46,6 +46,8 @@ export default function LivePositions({
   const [busy, setBusy] = useState(true);
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [lastTickAt, setLastTickAt] = useState<number | null>(null);
+  const [feedStatus, setFeedStatus] = useState("connecting");
+  const [feedDetail, setFeedDetail] = useState("Waiting for Bybit public market feed.");
   const [displayNow, setDisplayNow] = useState(Date.now());
   const refreshing = useRef(false);
   const latestPrices = useRef<Record<string, string>>({});
@@ -165,6 +167,8 @@ export default function LivePositions({
         const socket = new WebSocket(host + "/v5/public/" + market);
         sockets.push(socket);
         socket.addEventListener("open", () => {
+          setFeedStatus("subscribing");
+          setFeedDetail("Connected · subscribing to " + topics.length + " market ticker(s).");
           socket.send(JSON.stringify({ op: "subscribe", args: topics }));
           pingTimer = window.setInterval(() => {
             if (socket.readyState === WebSocket.OPEN)
@@ -174,16 +178,26 @@ export default function LivePositions({
         socket.addEventListener("message", (event) => {
           try {
             const msg = JSON.parse(String(event.data));
-            if (
-              typeof msg.topic !== "string" ||
-              !msg.topic.startsWith("tickers.")
-            )
+            if (msg?.op === "subscribe") {
+              if (msg.success === true) {
+                setFeedStatus("live");
+                setFeedDetail("Bybit ticker subscription confirmed.");
+              } else if (msg.success === false) {
+                setFeedStatus("error");
+                setFeedDetail(String(msg.ret_msg ?? "Bybit rejected ticker subscription."));
+              }
               return;
+            }
+            if (typeof msg.topic !== "string" || !msg.topic.startsWith("tickers.")) return;
             const rows = Array.isArray(msg.data)
               ? msg.data
               : msg.data && typeof msg.data === "object"
                 ? [msg.data]
                 : [];
+            if (rows.length) {
+              setFeedStatus("live");
+              setFeedDetail("Receiving Bybit " + market + " ticker updates.");
+            }
             for (const row of rows) {
               const symbol = String(row?.symbol ?? msg.topic.slice(8));
               const mark = row?.markPrice;
@@ -197,9 +211,17 @@ export default function LivePositions({
         });
         socket.addEventListener("close", () => {
           if (pingTimer) window.clearInterval(pingTimer);
-          if (!stopped) reconnect.push(window.setTimeout(connect, 2500));
+          if (!stopped) {
+            setFeedStatus("reconnecting");
+            setFeedDetail("Market feed disconnected. Reconnecting automatically…");
+            reconnect.push(window.setTimeout(connect, 2500));
+          }
         });
-        socket.addEventListener("error", () => socket.close());
+        socket.addEventListener("error", () => {
+          setFeedStatus("error");
+          setFeedDetail("Unable to connect to Bybit market feed; retrying…");
+          socket.close();
+        });
       };
       connect();
       stopFlags.push(() => {
@@ -241,9 +263,10 @@ export default function LivePositions({
           <p className="mt-1 text-xs text-[rgb(var(--muted))]">
             Position details refresh every 30 seconds. Mark prices and unrealized P&L update immediately on each Bybit WebSocket tick; price ticks are calculated in memory and are not written to the database.
           </p>
-          <p className="mt-1 text-[11px] text-[rgb(var(--muted))]">
-            Market feed: {lastTickAt == null ? "Connecting…" : "Live · " + Math.floor(Math.max(0, displayNow - lastTickAt) / 1000) + "s ago"}
+          <p className={`mt-1 text-[11px] ${feedStatus === "live" && lastTickAt != null && displayNow - lastTickAt < 5000 ? "text-emerald-300" : feedStatus === "error" ? "text-rose-300" : "text-[rgb(var(--muted))]"}`}>
+            Market feed: {feedStatus === "live" && lastTickAt != null ? (displayNow - lastTickAt < 5000 ? "Live · mark price " + Math.floor(Math.max(0, displayNow - lastTickAt) / 1000) + "s ago" : "Stale · waiting for next mark-price update") : feedStatus === "subscribing" ? "Subscribing…" : feedStatus === "reconnecting" ? "Reconnecting…" : feedStatus === "error" ? "Connection issue" : "Connecting…"}
           </p>
+          <p className="mt-1 text-[10px] text-[rgb(var(--muted))]">{feedDetail}</p>
           <p className="mt-1 text-[11px] text-[rgb(var(--muted))]">
             Source:{" "}
             {connections.length === 1
