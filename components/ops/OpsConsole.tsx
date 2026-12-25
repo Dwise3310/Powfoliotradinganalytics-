@@ -9,7 +9,7 @@ type EventRow={id:string;event_name:string;actor_user_id:string|null;route:strin
 type AlertRow={id:string;severity:"info"|"warning"|"critical";code:string;message:string;source:string;created_at:string;acknowledged_at:string|null};
 type JobRow={id:string;user_id:string;connection_id:string;job_type:string;status:string;records_processed:number;error_code:string|null;started_at:string|null;finished_at:string|null;created_at:string};
 type ConnectionRow={id:string;user_id:string;exchange:string;label:string;status:string;last_synced_at:string|null;environment:string;created_at:string};
-type Props={overview:Record<string,unknown>;users:UserRow[];events:EventRow[];alerts:AlertRow[];jobs:JobRow[];connections:ConnectionRow[]};
+type Props={overview:Record<string,unknown>;users:UserRow[];events:EventRow[];apiEvents:EventRow[];alerts:AlertRow[];jobs:JobRow[];connections:ConnectionRow[]};
 const nav=[["Overview",Activity],["Users",Users],["API monitoring",Wifi],["Sync monitoring",Workflow],["Infrastructure",Database],["Vercel",Globe],["Costs",Layers3],["Security & audit",Shield],["Alerts",AlertTriangle]] as const;
 const number=(v:unknown)=>Number(v??0);
 const date=(v:string|null)=>v?new Date(v).toLocaleString("en-NG",{timeZone:"Africa/Lagos"}):"Never";
@@ -17,12 +17,11 @@ const bytes=(v:unknown)=>{const n=number(v);if(!n)return "—";const units=["B",
 function Metric({label,value,sub,icon:Icon,tone="normal"}:{label:string;value:string;sub:string;icon:LucideIcon;tone?:"normal"|"warning"|"danger"}){return <article className="rounded-xl border border-white/10 bg-[#191917] p-4"><div className="flex items-center justify-between"><span className="text-xs text-zinc-400">{label}</span><Icon size={17} className={tone==="danger"?"text-rose-300":tone==="warning"?"text-amber-300":"text-[#c99a4f]"}/></div><p className="mt-3 text-2xl font-semibold tabular-nums">{value}</p><p className="mt-1 text-[11px] text-zinc-500">{sub}</p></article>}
 function Panel({title,description,children}:{title:string;description:string;children:React.ReactNode}){return <section className="rounded-xl border border-white/10 bg-[#171715] p-4 sm:p-5"><div className="mb-4"><h2 className="text-base font-semibold">{title}</h2><p className="mt-1 text-xs leading-5 text-zinc-500">{description}</p></div>{children}</section>}
 function Status({value}:{value:string}){const good=["active","succeeded","healthy"].includes(value);const bad=["failed","error","critical","suspended"].includes(value);return <span className={`inline-flex rounded-full border px-2 py-1 text-[10px] capitalize ${good?"border-emerald-500/20 bg-emerald-500/10 text-emerald-300":bad?"border-rose-500/20 bg-rose-500/10 text-rose-300":"border-white/10 bg-white/5 text-zinc-400"}`}>{value}</span>}
-export default function OpsConsole({overview,users:initialUsers,events,alerts:initialAlerts,jobs,connections}:Props){
+export default function OpsConsole({overview,users:initialUsers,events,apiEvents,alerts:initialAlerts,jobs,connections}:Props){
  const [section,setSection]=useState("Overview"),[users,setUsers]=useState(initialUsers),[alerts,setAlerts]=useState(initialAlerts),[query,setQuery]=useState(""),[busyUser,setBusyUser]=useState<string|null>(null),[busyAlert,setBusyAlert]=useState<string|null>(null),[notice,setNotice]=useState("");
  const supabase=useMemo(()=>createClient(),[]);
  const u=(overview.users??{}) as Record<string,unknown>,c=(overview.connections??{}) as Record<string,unknown>,s=(overview.sync??{}) as Record<string,unknown>;
  const views24h=number(overview.page_views_24h),apiCalls24h=number(overview.requests_24h),apiErrors24h=number(overview.errors_24h),p95Api=number(overview.p95_latency_ms_24h);
- const apiEvents=events.filter(e=>e.event_name==="exchange_api_request");
  const apiUsageByUser=(overview.api_usage_by_user??[]) as {user_id:string|null;requests:number}[];
  const apiUsageByExchange=(overview.api_usage_by_exchange??[]) as {exchange:string|null;requests:number}[];
  const refreshUsers=async()=>{const {data,error}=await supabase.rpc("ops_list_users",{p_search:query.trim()||null,p_limit:100});if(error){setNotice(error.message);return;}setUsers((data??[]) as UserRow[]);};
