@@ -26,13 +26,6 @@ export async function updateSession(request: NextRequest) {
 
   const { data: { user } } = await supabase.auth.getUser();
   const pathname = request.nextUrl.pathname;
-  if (user && request.method === "GET" && !pathname.startsWith("/api/") && !pathname.startsWith("/auth/") && pathname !== "/favicon.ico") {
-    try {
-      await supabase.from("ops_events").insert({ event_name: "page_view", actor_user_id: user.id, route: pathname, method: "GET" });
-    } catch {
-      // Telemetry must never block normal navigation.
-    }
-  }
   const isAuthRoute = pathname === "/login" || pathname === "/signup";
 
   if (!user && pathname.startsWith("/dashboard")) {
