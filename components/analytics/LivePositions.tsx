@@ -40,7 +40,7 @@ export default function LivePositions({
 }: {
   connections: Connection[];
   currency: string;
-  fxRate: number | null;
+  fxRate: number;
 }) {
   const [items, setItems] = useState<Snapshot[]>([]);
   const [busy, setBusy] = useState(true);
