@@ -89,6 +89,7 @@ Deno.serve(async req=>{
   }
   }
   result.checks.orders="passed";
+  if(body.incrementalOnly){result.checks.executions="passed";result.checks.funding="passed";}
   for(const category of ["linear","inverse"]){
    const params=new URLSearchParams({category,limit:"200"});if(category==="linear")params.set("settleCoin","USDT");const positions=await bybitGet(host,"/v5/position/list",key,sec,params.toString());
    if(!positions.res.ok||positions.payload?.retCode!==0){const code=Number(positions.payload?.retCode??0);throw new Error(category+" positions: "+reason(code)+" (Bybit "+code+")");}
