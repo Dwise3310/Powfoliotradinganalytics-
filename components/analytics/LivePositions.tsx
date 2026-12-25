@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 type Connection = { id: string; label: string; environment: string };
 type Position = {
@@ -47,8 +47,18 @@ export default function LivePositions({
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [lastTickAt, setLastTickAt] = useState<number | null>(null);
   const [displayNow, setDisplayNow] = useState(Date.now());
+  const latestPrices = useRef<Record<string, string>>({});
+  const pricesDirty = useRef(false);
+  const latestTickAt = useRef<number | null>(null);
   useEffect(() => {
-    const timer = window.setInterval(() => setDisplayNow(Date.now()), 1000);
+    const timer = window.setInterval(() => {
+      setDisplayNow(Date.now());
+      if (pricesDirty.current) {
+        setPrices({ ...latestPrices.current });
+        pricesDirty.current = false;
+      }
+      setLastTickAt(latestTickAt.current);
+    }, 1000);
     return () => window.clearInterval(timer);
   }, []);
   const refresh = useCallback(async () => {
@@ -143,14 +153,19 @@ export default function LivePositions({
               !msg.topic.startsWith("tickers.")
             )
               return;
-            const symbol = msg.topic.slice(8);
-            const mark = msg.data?.markPrice;
-            if (mark != null) {
-              setLastTickAt(Date.now());
-              setPrices((old) => ({
-                ...old,
-                [environment + ":" + market + ":" + symbol]: String(mark),
-              }));
+            const rows = Array.isArray(msg.data)
+              ? msg.data
+              : msg.data && typeof msg.data === "object"
+                ? [msg.data]
+                : [];
+            for (const row of rows) {
+              const symbol = String(row?.symbol ?? msg.topic.slice(8));
+              const mark = row?.markPrice;
+              if (mark != null && Number.isFinite(Number(mark))) {
+                latestPrices.current[environment + ":" + market + ":" + symbol] = String(mark);
+                pricesDirty.current = true;
+                latestTickAt.current = Date.now();
+              }
             }
           } catch {}
         });
