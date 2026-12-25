@@ -16,7 +16,7 @@ export default async function OpsPage(){
   supabase.rpc("ops_list_users",{p_search:null,p_limit:50}),
   supabase.from("ops_events").select("id,event_name,actor_user_id,request_id,route,method,status_code,duration_ms,occurred_at,details").in("event_name",["page_view","client_error","user_access_changed","alert_acknowledged"]).order("occurred_at",{ascending:false}).limit(100),
   supabase.from("ops_events").select("id,event_name,actor_user_id,request_id,route,method,status_code,duration_ms,occurred_at,details").eq("event_name","exchange_api_request").order("occurred_at",{ascending:false}).limit(100),
-  supabase.from("ops_alerts").select("id,severity,code,message,source,details,created_at,acknowledged_at,acknowledged_by").order("created_at",{ascending:false}).limit(100),
+  supabase.from("ops_alerts").select("id,severity,code,message,source,details,created_at,last_seen_at,occurrences,resolved_at,acknowledged_at,acknowledged_by").order("resolved_at",{ascending:true,nullsFirst:true}).order("created_at",{ascending:false}).limit(100),
   supabase.from("sync_jobs").select("id,user_id,connection_id,job_type,status,records_processed,error_code,started_at,finished_at,created_at").order("created_at",{ascending:false}).limit(100),
   supabase.from("exchange_connections").select("id,user_id,exchange,label,status,last_synced_at,environment,created_at").order("created_at",{ascending:false}).limit(100)
  ]);
