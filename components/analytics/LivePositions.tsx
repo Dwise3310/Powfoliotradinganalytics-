@@ -45,9 +45,10 @@ export default function LivePositions({
   const [items, setItems] = useState<Snapshot[]>([]);
   const [busy, setBusy] = useState(true);
   const [prices, setPrices] = useState<Record<string, string>>({});
-  const [, setDisplayBeat] = useState(0);
+  const [lastTickAt, setLastTickAt] = useState<number | null>(null);
+  const [displayNow, setDisplayNow] = useState(Date.now());
   useEffect(() => {
-    const timer = window.setInterval(() => setDisplayBeat(value => value + 1), 1000);
+    const timer = window.setInterval(() => setDisplayNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
   const refresh = useCallback(async () => {
@@ -144,11 +145,13 @@ export default function LivePositions({
               return;
             const symbol = msg.topic.slice(8);
             const mark = msg.data?.markPrice;
-            if (mark != null)
+            if (mark != null) {
+              setLastTickAt(Date.now());
               setPrices((old) => ({
                 ...old,
                 [environment + ":" + market + ":" + symbol]: String(mark),
               }));
+            }
           } catch {}
         });
         socket.addEventListener("close", () => {
@@ -195,7 +198,10 @@ export default function LivePositions({
         <div>
           <h2 className="text-lg font-semibold">Live open positions</h2>
           <p className="mt-1 text-xs text-[rgb(var(--muted))]">
-            Position snapshots refresh every 5 seconds. Mark prices stream directly from Bybit and displayed prices / unrealized P&L refresh every second without additional exchange API requests.
+            Position snapshots refresh every 5 seconds. Mark prices and unrealized P&L update on each Bybit WebSocket tick; the feed heartbeat refreshes every second without additional exchange API requests.
+          </p>
+          <p className="mt-1 text-[11px] text-[rgb(var(--muted))]">
+            Market feed: {lastTickAt == null ? "Connecting…" : "Live · " + Math.floor(Math.max(0, displayNow - lastTickAt) / 1000) + "s ago"}
           </p>
           <p className="mt-1 text-[11px] text-[rgb(var(--muted))]">
             Source:{" "}
