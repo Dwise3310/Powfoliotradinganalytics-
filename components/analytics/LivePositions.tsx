@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 type Connection = { id: string; label: string; environment: string };
 type Position = {
@@ -47,33 +47,69 @@ export default function LivePositions({
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [lastTickAt, setLastTickAt] = useState<number | null>(null);
   const [displayNow, setDisplayNow] = useState(Date.now());
+  const refreshing = useRef(false);
+  const latestPrices = useRef<Record<string, string>>({});
+  const pricesDirty = useRef(false);
+  const latestTickAt = useRef<number | null>(null);
   useEffect(() => {
-    const timer = window.setInterval(() => setDisplayNow(Date.now()), 1000);
+    const timer = window.setInterval(() => {
+      setDisplayNow(Date.now());
+      if (pricesDirty.current) {
+        setPrices({ ...latestPrices.current });
+        pricesDirty.current = false;
+      }
+      setLastTickAt(latestTickAt.current);
+    }, 1000);
     return () => window.clearInterval(timer);
   }, []);
   const refresh = useCallback(async () => {
-    const supabase = createClient();
-    const results = await Promise.all(
-      connections.map(async (c) => {
-        const { data, error } = await supabase.functions.invoke(
-          "live-positions",
-          { body: { connectionId: c.id } },
-        );
-        return {
-          connectionId: c.id,
-          label: c.label,
-          environment: c.environment,
-          positions: (data?.positions ?? []) as Position[],
-          updatedAt: data?.updatedAt ?? new Date().toISOString(),
-          error:
-            error?.message ??
-            data?.message ??
-            (data?.error ? String(data.error) : undefined),
-        };
-      }),
-    );
-    setItems(results);
-    setBusy(false);
+    if (refreshing.current) return;
+    refreshing.current = true;
+    try {
+      const supabase = createClient();
+      const results = await Promise.all(
+        connections.map(async (c) => {
+          try {
+            const { data, error } = await supabase.functions.invoke(
+              "live-positions",
+              { body: { connectionId: c.id } },
+            );
+            return {
+              connectionId: c.id,
+              label: c.label,
+              environment: c.environment,
+              positions: (data?.positions ?? []) as Position[],
+              updatedAt: data?.updatedAt ?? new Date().toISOString(),
+              error:
+                error?.message ??
+                data?.message ??
+                (data?.error ? String(data.error) : undefined),
+            };
+          } catch (cause) {
+            return {
+              connectionId: c.id,
+              label: c.label,
+              environment: c.environment,
+              positions: [] as Position[],
+              updatedAt: new Date().toISOString(),
+              error: cause instanceof Error ? cause.message : "Live position request failed.",
+            };
+          }
+        }),
+      );
+      setItems((previous) =>
+        results.map((next) => {
+          const lastGood = previous.find((item) => item.connectionId === next.connectionId);
+          // A transient Edge Function/network error must never erase the last good positions.
+          return next.error && lastGood
+            ? { ...lastGood, error: next.error }
+            : next;
+        }),
+      );
+    } finally {
+      refreshing.current = false;
+      setBusy(false);
+    }
   }, [connections]);
   useEffect(() => {
     let active = true;
@@ -143,14 +179,19 @@ export default function LivePositions({
               !msg.topic.startsWith("tickers.")
             )
               return;
-            const symbol = msg.topic.slice(8);
-            const mark = msg.data?.markPrice;
-            if (mark != null) {
-              setLastTickAt(Date.now());
-              setPrices((old) => ({
-                ...old,
-                [environment + ":" + market + ":" + symbol]: String(mark),
-              }));
+            const rows = Array.isArray(msg.data)
+              ? msg.data
+              : msg.data && typeof msg.data === "object"
+                ? [msg.data]
+                : [];
+            for (const row of rows) {
+              const symbol = String(row?.symbol ?? msg.topic.slice(8));
+              const mark = row?.markPrice;
+              if (mark != null && Number.isFinite(Number(mark))) {
+                latestPrices.current[environment + ":" + market + ":" + symbol] = String(mark);
+                pricesDirty.current = true;
+                latestTickAt.current = Date.now();
+              }
             }
           } catch {}
         });
