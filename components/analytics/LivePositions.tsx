@@ -26,12 +26,12 @@ type Snapshot = {
   updatedAt: string;
   error?: string;
 };
-const money = (v: string | number | null | undefined, currency: string, fxRate: number | null, digits = 2) => {
+const money = (v: string | number | null | undefined, currency: string, fxRate: number, digits = 2) => {
   if (v == null) return "—";
-  const amount = Number(v);
+  const amount = Number(v) * fxRate;
   if (!Number.isFinite(amount)) return "—";
-  if (fxRate == null) return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: digits }).format(amount);
-  return new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: digits }).format(amount * fxRate);
+  if (currency === "USDT") return amount.toLocaleString("en-US", { maximumFractionDigits: digits }) + " USDT";
+  return new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "code", maximumFractionDigits: digits }).format(amount);
 };
 export default function LivePositions({
   connections,
@@ -84,7 +84,7 @@ export default function LivePositions({
     void run();
     const timer = window.setInterval(() => {
       void run();
-    }, 5000);
+    }, 30000);
     return () => {
       active = false;
       window.clearInterval(timer);
@@ -94,7 +94,7 @@ export default function LivePositions({
     .map(
       (item) =>
         item.environment +
-        ":" +
+        "|" +
         item.positions.map((p) => p.market_type + ":" + p.symbol).join(","),
     )
     .join(";");
@@ -198,7 +198,7 @@ export default function LivePositions({
         <div>
           <h2 className="text-lg font-semibold">Live open positions</h2>
           <p className="mt-1 text-xs text-[rgb(var(--muted))]">
-            Position snapshots refresh every 5 seconds. Mark prices and unrealized P&L update on each Bybit WebSocket tick; the feed heartbeat refreshes every second without additional exchange API requests.
+            Position details refresh every 30 seconds. Mark prices and unrealized P&L update immediately on each Bybit WebSocket tick; price ticks are calculated in memory and are not written to the database.
           </p>
           <p className="mt-1 text-[11px] text-[rgb(var(--muted))]">
             Market feed: {lastTickAt == null ? "Connecting…" : "Live · " + Math.floor(Math.max(0, displayNow - lastTickAt) / 1000) + "s ago"}
