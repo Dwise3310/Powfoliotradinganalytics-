@@ -72,10 +72,23 @@ export default function LivePositions({
       const results = await Promise.all(
         connections.map(async (c) => {
           try {
-            const { data, error } = await supabase.functions.invoke(
-              "live-positions",
-              { body: { connectionId: c.id } },
-            );
+            let data: any = null;
+            let requestError: any = null;
+            // Browser/network fetch failures can happen even when the Edge Function
+            // itself is healthy. Retry those briefly before surfacing an account error.
+            for (let attempt = 0; attempt < 3; attempt++) {
+              const result = await supabase.functions.invoke(
+                "live-positions",
+                { body: { connectionId: c.id } },
+              );
+              data = result.data;
+              requestError = result.error;
+              if (!requestError || !(
+                requestError.name === "FunctionsFetchError" ||
+                /failed to send a request to the edge function|network error|fetch failed/i.test(requestError.message ?? "")
+              ) || attempt === 2) break;
+              await new Promise((resolve) => window.setTimeout(resolve, 500 * (attempt + 1)));
+            }
             return {
               connectionId: c.id,
               label: c.label,
@@ -83,7 +96,7 @@ export default function LivePositions({
               positions: (data?.positions ?? []) as Position[],
               updatedAt: data?.updatedAt ?? new Date().toISOString(),
               error:
-                error?.message ??
+                requestError?.message ??
                 data?.message ??
                 (data?.error ? String(data.error) : undefined),
             };
