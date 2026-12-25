@@ -373,7 +373,7 @@ export default function LivePositions({
                       {money(
                         lastPrices[
                           x.environment + ":" + p.market_type + ":" + p.symbol
-                        ] ?? p.mark_price,
+                        ] ?? null,
                         currency, fxRate, 6
                       )} /{" "}
                       {money(
