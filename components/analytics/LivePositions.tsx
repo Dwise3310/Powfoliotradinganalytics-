@@ -65,7 +65,7 @@ export default function LivePositions({
         pricesDirty.current = false;
       }
       setLastTickAt(latestTickAt.current);
-    }, 250);
+    }, 100);
     return () => window.clearInterval(timer);
   }, []);
   const refresh = useCallback(async () => {
