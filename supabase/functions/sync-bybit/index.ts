@@ -23,6 +23,9 @@ Deno.serve(async req=>{
  const {data:ss,error:se}=await admin.rpc("read_bybit_connection_secret",{p_connection_id:c.id});const secret=ss?.[0];if(se||!secret?.api_key||!secret?.api_secret){console.error("sync_credential_lookup_failed",{code:se?.code??null,message:se?.message??null,found:!!secret});return json({error:"credential_unavailable",message:"The encrypted API credentials could not be retrieved. Reconnect this API key if the problem persists."},500);}
  const key=secret.api_key,sec=secret.api_secret,host=c.environment==="demo"?"https://api-demo.bybit.com":"https://api.bybit.com";
  let cursors:Record<string,string>={linear:"",inverse:"",spot:"",funding_linear:"",funding_inverse:""};try{const v=JSON.parse(c.sync_cursor||"{}");if(v&&typeof v==="object")cursors={...cursors,...v};}catch{cursors.linear=c.sync_cursor||"";}
+  // Bybit Demo Trading only retains generated orders/trades for seven days. Do not
+  // start a two-year historical backfill for demo keys: Bybit rejects those ranges.
+  if(c.environment==="demo"){const demoFloor=Date.now()-7*24*60*60*1000;for(const prefix of ["execution_","order_","closed_"])for(const category of ["linear","inverse","spot"]){const k=prefix+category+"_from";if(!cursors[k]||Number(cursors[k])<demoFloor){cursors[k]=String(demoFloor);cursors[prefix+category+"_cursor"]="";}}if(!cursors.funding_all_from||Number(cursors.funding_all_from)<demoFloor){cursors.funding_all_from=String(demoFloor);cursors.funding_all_cursor="";}}
  const result={executions:{linear:0,inverse:0,spot:0},orders:{linear:0,inverse:0,spot:0},positions:{linear:0,inverse:0},funding:{linear:0,inverse:0},closed_positions:{linear:0,inverse:0},pages:0,checks:{executions:"pending",orders:"pending",positions:"pending",funding:"pending",closed_positions:"pending"} as Record<string,string>};let imported=0;
  try{
   await admin.rpc("update_bybit_connection_status",{p_connection_id:c.id,p_user_id:user.id,p_status:"syncing",p_error_code:null});

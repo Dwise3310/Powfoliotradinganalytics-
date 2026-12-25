@@ -7,7 +7,7 @@ type Props={trades:Trade[];volumeDaily:VolumeDaily[];sources:Record<string,strin
 const n=(v:unknown)=>Number(v??0);
 const fmt=(v:number)=>v.toLocaleString("en-US",{maximumFractionDigits:2});
 const reportingDay=(value:string)=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(new Date(value).getTime()-3600000));
-const fiat=(value:number,currency:string,rate:number,digits=2)=>new Intl.NumberFormat("en-US",{style:"currency",currency,maximumFractionDigits:digits}).format(value*rate);
+const fiat=(value:number,currency:string,rate:number,digits=2)=>currency==="USDT"?(value*rate).toLocaleString("en-US",{maximumFractionDigits:digits})+" USDT":new Intl.NumberFormat("en-US",{style:"currency",currency,currencyDisplay:"code",maximumFractionDigits:digits}).format(value*rate);
 const fmtCurrencies=(items:CurrencyTotal[],currency:string,rate:number)=>items.length?items.map(x=>["USDT","USD","USDC"].includes(x.currency.toUpperCase())?fiat(n(x.amount),currency,rate):fmt(n(x.amount))+" "+x.currency).join(" · "):"0";
 const periodDays:Record<string,number>={"7D":7,"30D":30,"90D":90,"1Y":365,"ALL":99999};
 function LineChart({values,label}:{values:{label:string;value:number}[];label:string}){
