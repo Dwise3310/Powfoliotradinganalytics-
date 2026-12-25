@@ -273,7 +273,7 @@ export default function LivePositions({
                 <div className="mt-4 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
                   <div>
                     <p className="text-[rgb(var(--muted))]">Size</p>
-                    <p className="mt-1">{money(p.size)}</p>
+                    <p className="mt-1">{Number(p.size).toLocaleString("en-US",{maximumFractionDigits:4})}</p>
                   </div>
                   <div>
                     <p className="text-[rgb(var(--muted))]">Entry / Mark</p>
@@ -293,7 +293,7 @@ export default function LivePositions({
                   </div>
                   <div>
                     <p className="text-[rgb(var(--muted))]">Liq. price</p>
-                    <p className="mt-1">{money(p.liquidation_price)}</p>
+                    <p className="mt-1">{money(p.liquidation_price, currency, fxRate, 6)}</p>
                   </div>
                 </div>
               </article>
