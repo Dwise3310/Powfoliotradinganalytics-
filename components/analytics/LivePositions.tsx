@@ -18,6 +18,7 @@ type Position = {
   stop_loss: string;
   updated_at_exchange: string | null;
 };
+type LivePositionsResponse = { positions?: Position[]; updatedAt?: string; message?: string; error?: string };
 type Snapshot = {
   connectionId: string;
   label: string;
@@ -72,12 +73,12 @@ export default function LivePositions({
       const results = await Promise.all(
         connections.map(async (c) => {
           try {
-            let data: any = null;
-            let requestError: any = null;
+            let data: LivePositionsResponse | null = null;
+            let requestError: Error | null = null;
             // Browser/network fetch failures can happen even when the Edge Function
             // itself is healthy. Retry those briefly before surfacing an account error.
             for (let attempt = 0; attempt < 3; attempt++) {
-              const result = await supabase.functions.invoke(
+              const result = await supabase.functions.invoke<LivePositionsResponse>(
                 "live-positions",
                 { body: { connectionId: c.id } },
               );
