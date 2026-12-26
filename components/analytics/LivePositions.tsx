@@ -283,14 +283,14 @@ export default function LivePositions({
     0,
   );
   return (
-    <section className="mt-9">
+    <section className="mt-10 border-t border-white/[.08] pt-7">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">Live open positions</h2>
+          <h2 className="font-display text-xl font-semibold tracking-tight">Live open positions</h2>
           <p className="mt-1 text-xs text-[rgb(var(--muted))]">
             Position details refresh every 30 seconds. Mark prices and unrealized P&L update immediately on each Bybit WebSocket tick; price ticks are calculated in memory and are not written to the database.
           </p>
-          <p className={`mt-1 text-[11px] ${feedStatus === "live" && lastTickAt != null && displayNow - lastTickAt < 5000 ? "text-emerald-300" : feedStatus === "error" ? "text-rose-300" : "text-[rgb(var(--muted))]"}`}>
+          <p className={`mt-2 inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-semibold ${feedStatus === "live" && lastTickAt != null && displayNow - lastTickAt < 5000 ? "border-emerald-500/25 bg-emerald-500/[.07] text-emerald-300" : feedStatus === "error" ? "border-rose-500/25 bg-rose-500/[.07] text-rose-300" : "border-amber-500/20 bg-amber-500/[.06] text-amber-200"}`}>
             Market feed: {feedStatus === "live" && lastTickAt != null ? (displayNow - lastTickAt < 5000 ? "Live · mark price " + Math.floor(Math.max(0, displayNow - lastTickAt) / 1000) + "s ago" : "Stale · waiting for next mark-price update") : feedStatus === "subscribing" ? "Subscribing…" : feedStatus === "reconnecting" ? "Reconnecting…" : feedStatus === "error" ? "Connection issue" : "Connecting…"}
           </p>
           <p className="mt-1 text-[10px] text-[rgb(var(--muted))]">{feedDetail}</p>
@@ -302,11 +302,11 @@ export default function LivePositions({
           </p>
         </div>
         <div className="text-right">
-          <p className="text-xs text-[rgb(var(--muted))]">
+          <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[rgb(var(--muted))]">
             Combined unrealized P&L ({currency})
           </p>
           <p
-            className={`text-xl font-semibold ${total >= 0 ? "text-emerald-300" : "text-rose-300"}`}
+            className={`mt-1 font-display text-2xl font-semibold tracking-tight tabular-nums ${total >= 0 ? "text-emerald-300" : "text-rose-300"}`}
           >
             {money(total, currency, fxRate)}
           </p>
@@ -335,7 +335,7 @@ export default function LivePositions({
             x.positions.map((p, i) => (
               <article
                 key={x.connectionId + p.market_type + p.symbol + p.side + i}
-                className="rounded-xl border border-[rgb(var(--border))] bg-[rgb(var(--surface))] p-4"
+                className="border-b border-white/[.08] py-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -397,7 +397,7 @@ export default function LivePositions({
             )),
           )
         ) : (
-          <p className="rounded-xl border border-dashed border-[rgb(var(--border))] p-5 text-sm text-[rgb(var(--muted))]">
+          <p className="border-y border-dashed border-white/[.12] py-8 text-sm text-[rgb(var(--muted))]">
             {busy
               ? "Loading live exchange positions…"
               : "No open derivatives positions returned by connected accounts."}
