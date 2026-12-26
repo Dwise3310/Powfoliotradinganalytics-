@@ -56,6 +56,8 @@ export default function LivePositions({
   const latestLastPrices = useRef<Record<string, string>>({});
   const pricesDirty = useRef(false);
   const latestTickAt = useRef<number | null>(null);
+  const lastReportedFailureAt = useRef<Record<string, number>>({});
+
   useEffect(() => {
     const timer = window.setInterval(() => {
       setDisplayNow(Date.now());
@@ -73,14 +75,29 @@ export default function LivePositions({
     refreshing.current = true;
     try {
       const supabase = createClient();
+      const reportFailure = (connection: Connection, errorKind: string, retryCount: number) => {
+        const now = Date.now();
+        const lastReported = lastReportedFailureAt.current[connection.id] ?? 0;
+        if (now - lastReported < 60000) return;
+        lastReportedFailureAt.current[connection.id] = now;
+        void supabase.functions.invoke("report-client-error", {
+          body: { connectionId: connection.id, errorKind, retryCount },
+        }).then(({ error }) => {
+          if (error) console.warn("Live position failure telemetry could not be recorded.", error.message);
+        }).catch((error) => {
+          console.warn("Live position failure telemetry could not be recorded.", error);
+        });
+      };
       const results = await Promise.all(
         connections.map(async (c) => {
           try {
             let data: LivePositionsResponse | null = null;
             let requestError: Error | null = null;
+            let attempts = 0;
             // Browser/network fetch failures can happen even when the Edge Function
             // itself is healthy. Retry those briefly before surfacing an account error.
             for (let attempt = 0; attempt < 3; attempt++) {
+              attempts = attempt + 1;
               const result = await supabase.functions.invoke<LivePositionsResponse>(
                 "live-positions",
                 { body: { connectionId: c.id } },
@@ -93,18 +110,22 @@ export default function LivePositions({
               ) || attempt === 2) break;
               await new Promise((resolve) => window.setTimeout(resolve, 500 * (attempt + 1)));
             }
+            const finalError = requestError?.message ?? data?.message ?? (data?.error ? String(data.error) : undefined);
+            if (finalError) {
+              reportFailure(c, requestError?.name ?? "network_error", attempts);
+            } else {
+              delete lastReportedFailureAt.current[c.id];
+            }
             return {
               connectionId: c.id,
               label: c.label,
               environment: c.environment,
               positions: (data?.positions ?? []) as Position[],
               updatedAt: data?.updatedAt ?? new Date().toISOString(),
-              error:
-                requestError?.message ??
-                data?.message ??
-                (data?.error ? String(data.error) : undefined),
+              error: finalError,
             };
           } catch (cause) {
+            reportFailure(c, cause instanceof Error && ["FunctionsFetchError","FunctionsHttpError","FunctionsRelayError"].includes(cause.name) ? cause.name : "network_error", 1);
             return {
               connectionId: c.id,
               label: c.label,

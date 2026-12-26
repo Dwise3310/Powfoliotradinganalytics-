@@ -1,14 +1,31 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2";
-const cors={"Access-Control-Allow-Origin":"https://powfoliotradinganalytics.vercel.app","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
-const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json","Cache-Control":"no-store"}});
+const allowedOrigins=new Set([
+ "https://powanalytics.powfolio.xyz",
+ "https://powfoliotradinganalytics.vercel.app",
+]);
+function corsHeaders(req:Request){
+ const origin=req.headers.get("Origin");
+ const headers:Record<string,string>={
+  "Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type, x-supabase-api-version",
+  "Access-Control-Allow-Methods":"POST, OPTIONS",
+  "Access-Control-Max-Age":"86400",
+  "Vary":"Origin",
+ };
+ if(origin&&allowedOrigins.has(origin))headers["Access-Control-Allow-Origin"]=origin;
+ return headers;
+}
 const hex=(b:ArrayBuffer)=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
 const numericOrNull=(value:unknown)=>value==null||String(value).trim()===""?null:String(value);
 async function sign(secret:string,value:string){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return hex(await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(value)));}
 async function get(host:string,key:string,secret:string,category:string,settleCoin:string|undefined,admin:ReturnType<typeof createClient>,connectionId:string,userId:string,environment:string){const query=new URLSearchParams({category,limit:"200"});if(settleCoin)query.set("settleCoin",settleCoin);const q=query.toString(),ts=Date.now().toString(),recv="5000",signature=await sign(secret,ts+key+recv+q),started=Date.now();let response:Response;try{response=await fetch(host+"/v5/position/list?"+q,{headers:{"X-BAPI-API-KEY":key,"X-BAPI-TIMESTAMP":ts,"X-BAPI-RECV-WINDOW":recv,"X-BAPI-SIGN":signature,"X-BAPI-SIGN-TYPE":"2"},signal:AbortSignal.timeout(10000)});}catch(error){await admin.from("ops_events").insert({event_name:"exchange_api_request",actor_user_id:userId,route:"/v5/position/list",method:"GET",status_code:null,duration_ms:Date.now()-started,details:{exchange:"bybit",connection_id:connectionId,environment,category,settle_coin:settleCoin??null,ret_code:null,ret_msg:error instanceof Error?error.message:"network_error"}});throw error;}const payload=await response.json().catch(()=>null);await admin.from("ops_events").insert({event_name:"exchange_api_request",actor_user_id:userId,route:"/v5/position/list",method:"GET",status_code:response.status,duration_ms:Date.now()-started,details:{exchange:"bybit",connection_id:connectionId,environment,category,settle_coin:settleCoin??null,ret_code:Number.isFinite(Number(payload?.retCode))?Number(payload.retCode):null,ret_msg:typeof payload?.retMsg==="string"?payload.retMsg:null}});return {response,payload};}
 Deno.serve(async req=>{
+ const cors=corsHeaders(req);
+ const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json","Cache-Control":"no-store"}});
+ const origin=req.headers.get("Origin");
+ if(origin&&!allowedOrigins.has(origin))return json({error:"origin_not_allowed"},403);
  try {
- if(req.method==="OPTIONS")return new Response("ok",{headers:cors});if(req.method!=="POST")return json({error:"method_not_allowed"},405);
+ if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});if(req.method!=="POST")return json({error:"method_not_allowed"},405);
  const url=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");if(!url||!anon||!service)return json({error:"server_configuration_error"},500);
  const auth=req.headers.get("Authorization");if(!auth)return json({error:"unauthorized"},401);
  const userClient=createClient(url,anon,{global:{headers:{Authorization:auth}},auth:{persistSession:false}});const {data:{user}}=await userClient.auth.getUser();if(!user)return json({error:"unauthorized"},401);
