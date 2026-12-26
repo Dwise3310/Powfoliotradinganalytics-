@@ -42,36 +42,23 @@ Deno.serve(async req=>{
   const errorKind=typeof body.errorKind==="string"&&allowedErrorKinds.has(body.errorKind)?body.errorKind:"network_error";
   const retryCount=Math.min(5,Math.max(1,Number.isFinite(Number(body.retryCount))?Math.trunc(Number(body.retryCount)):1));
   const admin=createClient(url,service,{auth:{persistSession:false}});
-  const {data:connection,error:connectionError}=await admin.from("exchange_connections")
-    .select("id,user_id,exchange,environment").eq("id",connectionId).eq("user_id",user.id).maybeSingle();
-  if(connectionError||!connection||connection.exchange!=="bybit")return json({error:"connection_not_found"},404);
-  const since=new Date(Date.now()-60_000).toISOString();
-  const {data:recent,error:recentError}=await admin.from("ops_events").select("id")
-    .eq("event_name","live_positions_request_failure")
-    .eq("actor_user_id",user.id)
-    .contains("details",{connection_id:connection.id})
-    .gte("occurred_at",since).limit(1);
-  if(recentError)return json({error:"telemetry_unavailable"},503);
-  if(recent?.length)return json({success:true,deduplicated:true});
-  const {error:insertError}=await admin.from("ops_events").insert({
-    event_name:"live_positions_request_failure",
-    actor_user_id:user.id,
-    route:"/functions/v1/live-positions",
-    method:"POST",
-    status_code:null,
-    details:{
-      component:"LivePositions",
-      function_name:"live-positions",
-      connection_id:connection.id,
-      exchange:connection.exchange,
-      environment:connection.environment,
-      error_kind:errorKind,
-      retry_count:retryCount,
-      failure_stage:"browser_to_edge_function",
-    },
+  // The RPC takes a per-user/per-connection transaction advisory lock before checking
+  // the one-minute dedupe window and inserting. Concurrent tabs cannot double-count.
+  const {data:result,error:recordError}=await admin.rpc("record_live_positions_request_failure",{
+    p_user_id:user.id,
+    p_connection_id:connectionId,
+    p_error_kind:errorKind,
+    p_retry_count:retryCount,
   });
-  if(insertError){console.error("live_positions_telemetry_insert_failed",insertError.message);return json({error:"telemetry_write_failed"},503);}
-  return json({success:true,recorded:true});
+  if(recordError){
+    console.error("live_positions_telemetry_record_failed",recordError.message);
+    return json({error:"telemetry_write_failed"},503);
+  }
+  if(!result?.success){
+    const status=result?.error==="connection_not_found"?404:400;
+    return json({error:result?.error??"telemetry_rejected"},status);
+  }
+  return json({success:true,recorded:result.recorded===true,deduplicated:result.deduplicated===true});
  }catch(error){
   console.error("report_client_error_unhandled",error instanceof Error?error.message:String(error));
   return json({error:"telemetry_report_failed"},500);
