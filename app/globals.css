@@ -1,7 +1,22 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap");
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-:root{color-scheme:dark;--background:13 13 12;--surface:23 23 21;--border:55 53 47;--foreground:242 240 236;--muted:156 152 144}
-*{box-sizing:border-box}html{min-height:100%;background:rgb(var(--background))}
-body{min-height:100vh;margin:0;background:radial-gradient(900px 520px at 15% -10%,rgba(184,134,59,.13),transparent 60%),rgb(var(--background));color:rgb(var(--foreground));font-family:Arial,Helvetica,sans-serif}
-::selection{background:rgba(184,134,59,.35)}a{color:inherit;text-decoration:none}button,input{font:inherit}
+:root{color-scheme:dark;--background:13 13 12;--surface:23 23 21;--surface-raised:29 28 25;--border:55 53 47;--foreground:242 240 236;--muted:156 152 144;--gold:184 134 59;--gold-bright:201 154 79;--success:52 211 153;--danger:251 113 133;--warning:251 191 36;--info:96 165 250;--ring:rgba(201,154,79,.65)}
+*{box-sizing:border-box}
+html{min-height:100%;background:rgb(var(--background));scroll-behavior:smooth}
+body{min-height:100vh;margin:0;background:radial-gradient(1000px 580px at 12% -14%,rgba(184,134,59,.12),transparent 62%),radial-gradient(780px 460px at 100% 12%,rgba(184,134,59,.045),transparent 60%),rgb(var(--background));color:rgb(var(--foreground));font-family:"DM Sans",Arial,Helvetica,sans-serif;font-feature-settings:"ss01" on;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+h1,h2,h3,h4,.font-display{font-family:"Manrope","DM Sans",sans-serif}
+::selection{background:rgba(184,134,59,.35);color:#fff}
+a{color:inherit;text-decoration:none}
+button,input,select,textarea{font:inherit}
+button{-webkit-tap-highlight-color:transparent}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--ring);outline-offset:3px}
+input,select,textarea{color:rgb(var(--foreground))}
+input::placeholder,textarea::placeholder{color:rgba(156,152,144,.7)}
+table{font-variant-numeric:tabular-nums}
+.tabular-nums,.font-mono{font-variant-numeric:tabular-nums}
+.font-mono{font-family:"DM Mono",ui-monospace,monospace}
+@keyframes fade-up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.animate-fade-up{animation:fade-up .42s cubic-bezier(.2,.7,.2,1) both}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
