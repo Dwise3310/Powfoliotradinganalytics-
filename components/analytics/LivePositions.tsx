@@ -111,9 +111,12 @@ export default function LivePositions({
               await new Promise((resolve) => window.setTimeout(resolve, 500 * (attempt + 1)));
             }
             const finalError = requestError?.message ?? data?.message ?? (data?.error ? String(data.error) : undefined);
-            if (finalError) {
-              reportFailure(c, requestError?.name ?? "network_error", attempts);
-            } else {
+            if (requestError && (
+              requestError.name === "FunctionsFetchError" ||
+              /failed to send a request to the edge function|network error|fetch failed/i.test(requestError.message ?? "")
+            )) {
+              reportFailure(c, "FunctionsFetchError", attempts);
+            } else if (!finalError) {
               delete lastReportedFailureAt.current[c.id];
             }
             return {
@@ -125,7 +128,10 @@ export default function LivePositions({
               error: finalError,
             };
           } catch (cause) {
-            reportFailure(c, cause instanceof Error && ["FunctionsFetchError","FunctionsHttpError","FunctionsRelayError"].includes(cause.name) ? cause.name : "network_error", 1);
+            if (cause instanceof Error && (
+              cause.name === "FunctionsFetchError" ||
+              /failed to send a request to the edge function|network error|fetch failed/i.test(cause.message)
+            )) reportFailure(c, "FunctionsFetchError", 1);
             return {
               connectionId: c.id,
               label: c.label,

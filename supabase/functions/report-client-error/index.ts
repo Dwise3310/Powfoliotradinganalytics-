@@ -38,7 +38,7 @@ Deno.serve(async req=>{
   const connectionId=typeof body.connectionId==="string"?body.connectionId:"";
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(connectionId))
     return json({error:"invalid_connection_id"},400);
-  const allowedErrorKinds=new Set(["FunctionsFetchError","FunctionsHttpError","FunctionsRelayError","network_error"]);
+  const allowedErrorKinds=new Set(["FunctionsFetchError","network_error"]);
   const errorKind=typeof body.errorKind==="string"&&allowedErrorKinds.has(body.errorKind)?body.errorKind:"network_error";
   const retryCount=Math.min(5,Math.max(1,Number.isFinite(Number(body.retryCount))?Math.trunc(Number(body.retryCount)):1));
   const admin=createClient(url,service,{auth:{persistSession:false}});
