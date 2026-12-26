@@ -23,3 +23,4 @@ export default function BybitConnectForm(){
  <button disabled={busy||!confirmed||!apiKey||!apiSecret} className="group inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#b8863b] px-4 text-sm font-semibold text-[#14120f] shadow-[0_7px_22px_rgba(184,134,59,.12)] transition-all hover:-translate-y-px hover:bg-[#c99a4f] hover:shadow-[0_10px_28px_rgba(184,134,59,.18)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50">{busy?<><span className="h-4 w-4 animate-spin rounded-full border-2 border-[#14120f]/30 border-t-[#14120f]"/>Connecting and syncing…</>:<>Verify and connect Bybit <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span></>}</button>
  <p className="text-[11px] leading-5 text-[rgb(var(--muted))]">Credentials are sent only to the authenticated server function and stored in encrypted Supabase Vault. They are not stored in browser storage or application logs.</p>
  </form>;
+}

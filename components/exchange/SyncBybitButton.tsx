@@ -16,3 +16,4 @@ export default function SyncBybitButton({connectionId}:{connectionId:string}){
  {error&&<p role="alert" aria-live="assertive" className="mt-3 border-l-2 border-rose-400 bg-rose-500/[.06] px-3 py-2 text-xs leading-5 text-rose-200">{error}</p>}
  {diagnostics.length>0&&<ul className="mt-3 space-y-1 text-[11px] text-[rgb(var(--muted))]">{diagnostics.map(x=><li key={x}>{x}</li>)}</ul>}
  </div>;
+}
