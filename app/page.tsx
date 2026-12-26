@@ -1,5 +1,5 @@
 import Link from "next/link";
-import {ArrowRight,Activity,BarChart3,Database,KeyRound,Radio,ShieldCheck,Wallet} from "lucide-react";
+import {ArrowRight,Activity,BarChart3,Database,KeyRound,Radio,ShieldCheck} from "lucide-react";
 import {createClient} from "@/lib/supabase/server";
 import AppNavigation from "@/components/AppNavigation";
 
