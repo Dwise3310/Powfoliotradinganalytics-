@@ -7,6 +7,7 @@ with ranked as (
  where code='SYNC_JOB_FAILED'
    and resolved_at is null
    and details ? 'connection_id'
+   and details->>'connection_id' is not null
 )
 update public.ops_alerts a
 set resolved_at=now(),
@@ -19,7 +20,8 @@ update public.ops_alerts a
 set details=jsonb_set(coalesce(a.details,'{}'::jsonb),'{dedupe_key}',to_jsonb(a.details->>'connection_id'),true)
 where a.code='SYNC_JOB_FAILED'
  and a.resolved_at is null
- and a.details ? 'connection_id';
+ and a.details ? 'connection_id'
+ and a.details->>'connection_id' is not null;
 
 CREATE OR REPLACE FUNCTION ops_private.evaluate_alerts()
  RETURNS jsonb
@@ -224,6 +226,12 @@ where c.exchange='bybit'
     where failed.connection_id=c.id
       and failed.status='failed'
       and failed.finished_at > now() - interval '90 seconds'
+  )
+  and not exists (
+    select 1 from public.sync_jobs running
+    where running.connection_id=c.id
+      and running.status='running'
+      and running.started_at > now() - interval '2 minutes'
   );
  $job$
 );
