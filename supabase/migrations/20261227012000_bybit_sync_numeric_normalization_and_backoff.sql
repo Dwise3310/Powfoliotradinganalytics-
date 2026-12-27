@@ -51,6 +51,12 @@ begin
    )
   order by j.connection_id,j.finished_at desc
  loop
+  update public.ops_alerts
+   set acknowledged_at=null,acknowledged_by=null
+   where code='SYNC_JOB_FAILED'
+    and resolved_at is null
+    and details->>'connection_id'=v_job.connection_id::text
+    and acknowledged_at is not null;
   perform ops_private.raise_alert(
    'SYNC_JOB_FAILED',
    case when v_job.failures_5m>=3 then 'critical' else 'warning' end,
