@@ -32,8 +32,9 @@ const bybitDetail=(payload:any)=>String(payload?.retMsg??"no detail").slice(0,24
 const numericText=(value:unknown):string|null=>{
  if(value===null||value===undefined)return null;
  const text=String(value).trim();
- if(!text||!/^[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][-+]?\\d+)?$/.test(text))return null;
- return text;
+ if(!text)return null;
+ const numeric=Number(text);
+ return Number.isFinite(numeric)?text:null;
 };
 const requiredNumericText=(value:unknown,label:string):string=>{
  const normalized=numericText(value);
