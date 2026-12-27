@@ -207,8 +207,7 @@ begin
   and v_max_connections>0 and v_active_connections::numeric/v_max_connections<0.7;
  return jsonb_build_object('evaluated_at',now(),'conditions_detected',v_count,'active_db_connections',v_active_connections,'max_db_connections',v_max_connections,'api_p95_ms_5m',v_p95);
 end;
-$function$
-
+$function$;
 
 select cron.alter_job(
  job_id := 2,
